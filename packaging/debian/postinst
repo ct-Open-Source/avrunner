@@ -1,0 +1,44 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+# packaging/debian/postinst
+#
+# Post-installation script for avrunner.
+# Notifies Polkit that a new action file has been installed so it
+# picks up the de.ct.avrunner.scan and de.ct.avrunner.dislocker actions
+# without requiring a session restart.
+#
+# polkit >= 0.106 watches /usr/share/polkit-1/actions/ via inotify and
+# reloads automatically.  The pkaction call below is a belt-and-suspenders
+# measure for older versions.
+#
+# KXmlGui toolbar layout migration is handled automatically by KDE:
+# the version attribute in /usr/share/kxmlgui5/avrunner/avrunnerui.rc
+# is compared against the user's cached copy on next launch.
+
+set -e
+
+case "$1" in
+    configure)
+        # Trigger a Polkit reload if pkaction is available.
+        # Failure is non-fatal: Polkit will reload on next authentication.
+        if command -v pkaction > /dev/null 2>&1; then
+            pkaction --version > /dev/null 2>&1 || true
+        fi
+
+        # Grant CAP_SYS_ADMIN to the file monitor helper so it can use
+        # fanotify without running as root.  Failure is non-fatal: avrunner
+        # works without it, just without the live file counter.
+        if command -v setcap > /dev/null 2>&1; then
+            setcap cap_sys_admin+ep /usr/bin/avrunner-filemon 2>/dev/null || true
+        fi
+        ;;
+    abort-upgrade|abort-remove|abort-deconfigure)
+        ;;
+    *)
+        echo "postinst called with unknown argument '$1'" >&2
+        exit 1
+        ;;
+esac
+
+exit 0

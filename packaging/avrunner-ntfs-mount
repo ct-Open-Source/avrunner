@@ -1,0 +1,106 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+export LC_ALL=C
+# avrunner-ntfs-mount — privileged read-only NTFS mount helper
+#
+# Called by avrunner via pkexec to mount a plain (non-BitLocker) NTFS
+# partition read-only into a directory under /run/avrunner/<instance>/
+# (preferred) or /tmp/avrunner-<instance>/ (fallback when /run/avrunner
+# is not available, e.g. development builds without tmpfiles.d
+# installed).  The mount-point path is passed in by the caller; this
+# script does not pick it.
+#
+# Usage:
+#   avrunner-ntfs-mount <device> <mountpoint>
+#
+# Mount strategy (first success wins):
+#   1. mount -t ntfs3   (kernel driver, fastest)
+#   2. mount -t ntfs    (may resolve to ntfs3 or ntfs-3g via mount helper)
+#   3. ntfs-3g           (FUSE, explicit fallback)
+#
+# Exit codes:
+#   0  success
+#   1  wrong number of arguments
+#   2  all mount attempts failed
+
+set -e
+
+if [ "$#" -lt 2 ]; then
+    echo "Usage: avrunner-ntfs-mount <device> <mountpoint> [--driver ntfs3|ntfs-3g]" >&2
+    exit 1
+fi
+
+DEVICE="$1"
+MOUNTPOINT="$2"
+FORCE_DRIVER="auto"
+
+shift 2
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --driver) FORCE_DRIVER="$2"; shift 2 ;;
+        *)        shift ;;
+    esac
+done
+
+mkdir -p "$MOUNTPOINT"
+
+# Ensure the ntfs3 kernel module is loaded.  This script runs as root
+# (via pkexec) so modprobe is permitted.  No-op if already loaded.
+modprobe ntfs3 2>/dev/null || true
+
+# Collect errors for diagnostic output if all attempts fail.
+ERRORS=""
+
+# ── Driver selection ─────────────────────────────────────────────────
+# When --driver is "ntfs3" or "ntfs-3g", skip the other driver entirely.
+
+if [ "$FORCE_DRIVER" != "ntfs-3g" ]; then
+    # 1. Try ntfs3 kernel driver (preferred — fastest, no FUSE overhead).
+    #    noacl: ignore NTFS ACLs and WSL2 extended permissions so all files
+    #    are readable by any user.  Safe because we mount read-only.
+    #    noacl is not available on all kernel versions — retry without it.
+    ERR=$(/bin/mount -t ntfs3 -o ro,noatime,noacl "$DEVICE" "$MOUNTPOINT" 2>&1) && { echo "driver=ntfs3"; exit 0; }
+    ERR=$(/bin/mount -t ntfs3 -o ro,noatime "$DEVICE" "$MOUNTPOINT" 2>&1) && { echo "driver=ntfs3"; exit 0; }
+    ERRORS="${ERRORS}ntfs3: ${ERR}\n"
+
+    if [ "$FORCE_DRIVER" = "ntfs3" ]; then
+        printf "avrunner-ntfs-mount: ntfs3 mount failed for %s\n" "$DEVICE" >&2
+        printf "%b" "$ERRORS" >&2
+        exit 2
+    fi
+fi
+
+if [ "$FORCE_DRIVER" = "auto" ]; then
+    # 2. Try generic "ntfs" type — the kernel or mount helpers may resolve
+    #    this to ntfs3 or ntfs-3g depending on system configuration.
+    #    Only attempted in auto mode: when a specific driver was forced,
+    #    we don't want the system to silently pick the other one via
+    #    /etc/filesystems lookup or the mount-helper chain.
+    ERR=$(/bin/mount -t ntfs -o ro,noatime,noacl,fmask=0133,dmask=0022 "$DEVICE" "$MOUNTPOINT" 2>&1) && { echo "driver=ntfs"; exit 0; }
+    ERRORS="${ERRORS}ntfs: ${ERR}\n"
+fi
+
+if [ "$FORCE_DRIVER" != "ntfs3" ]; then
+    # 3. Try ntfs-3g (FUSE) directly, if installed.
+    #    fmask/dmask: override WSL2 permissions so all files are world-readable.
+    if command -v ntfs-3g >/dev/null 2>&1; then
+        ERR=$(ntfs-3g -o ro,noatime,fmask=0133,dmask=0022 "$DEVICE" "$MOUNTPOINT" 2>&1) && { echo "driver=ntfs-3g"; exit 0; }
+        ERRORS="${ERRORS}ntfs-3g: ${ERR}\n"
+    else
+        ERRORS="${ERRORS}ntfs-3g: not installed\n"
+    fi
+fi
+
+printf "avrunner-ntfs-mount: all mount attempts failed for %s\n" "$DEVICE" >&2
+printf "%b" "$ERRORS" >&2
+
+# Hint for the user
+if ! grep -q ntfs3 /proc/filesystems 2>/dev/null; then
+    echo "hint: the ntfs3 kernel module is not loaded (try: modprobe ntfs3)" >&2
+fi
+if ! command -v ntfs-3g >/dev/null 2>&1; then
+    echo "hint: ntfs-3g is not installed (try: apt install ntfs-3g)" >&2
+fi
+
+exit 2

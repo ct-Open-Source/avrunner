@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+body { font-family: sans-serif; font-size: 10pt; margin: 12px; }
+h2 { color: #2c3e50; margin-top: 18px; margin-bottom: 6px; }
+h3 { color: #34495e; margin-top: 14px; margin-bottom: 4px; }
+code { background: #f0f0f0; padding: 2px 5px; border-radius: 3px; font-size: 9pt; }
+pre { background: #f0f0f0; padding: 8px; border-radius: 4px; font-size: 9pt; overflow-x: auto; margin: 6px 0; }
+dt { font-weight: bold; margin-top: 8px; }
+dd { margin-left: 16px; margin-bottom: 4px; }
+.note { background: #fffde7; border-left: 3px solid #fdd835; padding: 6px 10px; margin: 8px 0; font-size: 9pt; }
+.example { margin: 4px 0 4px 16px; }
+</style>
+</head>
+<body>
+
+<h2>Scan Filter Expressions</h2>
+
+<p>The scan filter option accepts find-style predicates to control which
+files are presented to the scanner. All predicates are
+<em>inclusive</em>: a file is only visible to the scanner if it matches
+the filter. Files that do not match are hidden. Use <code>-not</code>
+to invert a predicate and create an exclusion filter instead.</p>
+
+<p>Multiple predicates are combined with AND logic (implicit). OR and
+NOT combinators are also available. Directories are always visible
+regardless of filters, so the scanner can traverse the directory
+tree.</p>
+
+<h2>Predicates</h2>
+
+<h3>File Size</h3>
+<dl>
+<dt><code>-size [+|-]N[c|k|M|G]</code></dt>
+<dd>Filter by file size. <code>+</code> means larger than,
+<code>-</code> means smaller than. Without prefix: exact match.
+<br>Suffixes: <code>c</code> (bytes), <code>k</code> (KiB),
+<code>M</code> (MiB), <code>G</code> (GiB).
+<div class="example">
+<code>-size +10M</code> &mdash; files larger than 10 MiB<br>
+<code>-size -4k</code> &mdash; files smaller than 4 KiB
+</div>
+</dd>
+</dl>
+
+<h3>File Name</h3>
+<dl>
+<dt><code>-name 'PATTERN'</code></dt>
+<dd>Filename matches a shell glob pattern (case-sensitive).
+<div class="example"><code>-name '*.exe'</code></div>
+</dd>
+
+<dt><code>-iname 'PATTERN'</code></dt>
+<dd>Like <code>-name</code> but case-insensitive.
+<div class="example"><code>-iname '*.DLL'</code></div>
+</dd>
+</dl>
+
+<h3>File Extension List</h3>
+<dl>
+<dt><code>-ext 'EXT1,EXT2,...'</code></dt>
+<dd>File extension matches one of a comma-separated list
+(case-sensitive). Specify extensions without leading dots.
+<div class="example"><code>-ext 'exe,dll,sys'</code></div>
+</dd>
+
+<dt><code>-iext 'EXT1,EXT2,...'</code></dt>
+<dd>Like <code>-ext</code> but case-insensitive.
+<div class="example"><code>-iext 'log,tmp,bak'</code></div>
+</dd>
+</dl>
+
+<h3>Regular Expression</h3>
+<dl>
+<dt><code>-regex 'PATTERN'</code></dt>
+<dd>Filename matches a regular expression (case-sensitive). The
+pattern is matched against the filename (basename), not the full
+path.
+<div class="example"><code>-regex '\.(exe|dll|sys)$'</code></div>
+</dd>
+
+<dt><code>-iregex 'PATTERN'</code></dt>
+<dd>Like <code>-regex</code> but case-insensitive.</dd>
+</dl>
+
+<h3>Modification Time</h3>
+<dl>
+<dt><code>-mtime [+|-]N</code></dt>
+<dd>Filter by modification time in days relative to now. Compatible
+with <code>find</code>(1).
+<div class="example">
+<code>-mtime -90</code> &mdash; modified less than 90 days ago<br>
+<code>-mtime +365</code> &mdash; modified more than 365 days ago<br>
+<code>-mtime 7</code> &mdash; modified exactly 7 days ago
+(24-hour window)
+</div>
+</dd>
+
+<dt><code>-newer DATE</code></dt>
+<dd>Files modified after <em>DATE</em>
+(format: <code>YYYY-MM-DD</code>).
+<div class="note">avrunner extension, not standard
+<code>find</code> syntax.</div>
+</dd>
+
+<dt><code>-older DATE</code></dt>
+<dd>Files modified before <em>DATE</em>.
+<div class="note">avrunner extension.</div>
+</dd>
+</dl>
+
+<h3>File Type</h3>
+<dl>
+<dt><code>-type CHAR</code></dt>
+<dd>File type: <code>f</code> (regular file), <code>d</code>
+(directory), <code>l</code> (symlink).
+<div class="note">Directories are always visible regardless of
+filters, so the scanner can traverse the directory tree.</div>
+</dd>
+</dl>
+
+<h2>Combinators</h2>
+<dl>
+<dt>AND (implicit)</dt>
+<dd>All predicates are combined with AND by default. A file must
+match <em>all</em> predicates to be visible.
+<div class="example"><code>-size +1M -iext 'exe,dll'</code> &mdash;
+files larger than 1 MiB that are .exe or .dll.</div>
+</dd>
+
+<dt><code>-not PREDICATE</code></dt>
+<dd>Negate the following predicate. Turns an inclusive filter into
+an exclusive one.
+<div class="example"><code>-not -iext 'log,tmp,bak'</code> &mdash;
+show everything <em>except</em> .log, .tmp, and .bak files.</div>
+</dd>
+
+<dt><code>-or</code></dt>
+<dd>Combine the preceding and following predicates with OR logic.
+<div class="example"><code>-name '*.exe' -or -name '*.dll'</code>
+&mdash; show .exe or .dll files.</div>
+</dd>
+</dl>
+
+<h2>Common Filter Patterns</h2>
+<dl>
+<dt>Only scan executables</dt>
+<dd><pre>-iext 'exe,dll,sys,com,bat,cmd,ps1,msi'</pre></dd>
+
+<dt>Exclude log and temp files</dt>
+<dd><pre>-not -iext 'log,tmp,bak,old,cache'</pre></dd>
+
+<dt>Recently modified files only</dt>
+<dd><pre>-mtime -90</pre></dd>
+
+<dt>Large files with specific extensions</dt>
+<dd><pre>-size +1M -iext 'exe,dll'</pre></dd>
+
+<dt>Executables or files over 10 MB</dt>
+<dd><pre>-iext 'exe,dll' -or -size +10M</pre></dd>
+
+<dt>Skip symlinks</dt>
+<dd><pre>-not -type l</pre></dd>
+
+<dt>Files modified this year, excluding temp files</dt>
+<dd><pre>-newer 2026-01-01 -not -iext 'tmp,bak'</pre></dd>
+</dl>
+
+</body>
+</html>

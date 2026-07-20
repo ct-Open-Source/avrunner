@@ -1,0 +1,147 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+# avrunner-debug-report — collect logs + system info into a zip on DESINFECT_D.
+#
+# Unprivileged.  For --scope full it calls the privileged avrunner-debug-collect
+# (pkexec) only for dmesg + journalctl; everything else is user-readable.
+#
+# Works even when /tmp is full: ALL scratch work (staging + zip's own temp
+# files, via TMPDIR) happens on the destination (DESINFECT_D), never in /tmp.
+# Logs that live in /tmp (avrunner's own fallback) are still *read* — reading a
+# full filesystem is fine, only writing to it is not.
+#
+# Usage: avrunner-debug-report [--scope minimal|full] [--dest <mountpoint>]
+#   --scope full     (default) includes dmesg + current-boot journalctl
+#   --scope minimal  avrunner logs + config + system info only
+#   --dest           DESINFECT_D mount point (auto-detected by label if omitted)
+#
+# Prints the path of the created zip on stdout.  Exit codes:
+#   0 ok   2 usage   3 no writable DESINFECT_D   4 not enough free space
+set -eu
+
+SCOPE=full
+DEST=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --scope)   SCOPE="${2:?--scope needs a value}"; shift 2 ;;
+        --scope=*) SCOPE="${1#--scope=}"; shift ;;
+        --dest)    DEST="${2:?--dest needs a value}"; shift 2 ;;
+        --dest=*)  DEST="${1#--dest=}"; shift ;;
+        *) echo "avrunner-debug-report: unknown argument '$1'" >&2; exit 2 ;;
+    esac
+done
+case "$SCOPE" in
+    minimal|full) ;;
+    *) echo "avrunner-debug-report: invalid --scope '$SCOPE'" >&2; exit 2 ;;
+esac
+
+# ── Locate DESINFECT_D ────────────────────────────────────────────────────────
+if [ -z "$DEST" ]; then
+    DEST=$(findmnt -rn -o TARGET LABEL=DESINFECT_D 2>/dev/null | head -n1 || true)
+fi
+if [ -z "$DEST" ] || [ ! -d "$DEST" ]; then
+    echo "avrunner-debug-report: DESINFECT_D not found or not mounted" >&2
+    exit 3
+fi
+if [ ! -w "$DEST" ]; then
+    echo "avrunner-debug-report: '$DEST' is not writable" >&2
+    exit 3
+fi
+
+# ── Free-space pre-check (fail cleanly rather than mid-zip) ───────────────────
+# Require ~50 MiB headroom: the report is usually a few MB, but a full-boot
+# journal can be larger.
+avail_kb=$(df -Pk "$DEST" 2>/dev/null | awk 'NR==2 {print $4}')
+if [ -n "${avail_kb:-}" ] && [ "$avail_kb" -lt 51200 ]; then
+    echo "avrunner-debug-report: not enough free space on '$DEST' (${avail_kb} KiB free, need ~50 MiB)" >&2
+    exit 4
+fi
+
+# Name the artifact after the scope, so it is obvious at a glance which variant
+# you got: a full report is avrunner-debug-*, a logs-only export is
+# avrunner-logs-*.
+case "$SCOPE" in
+    full)    NAME="avrunner-debug" ;;
+    minimal) NAME="avrunner-logs"  ;;
+esac
+TS=$(date +%Y%m%d-%H%M%S)
+# Scratch on the destination, so /tmp being full never matters; TMPDIR steers
+# zip's own temporary files here too.
+WORK=$(mktemp -d -p "$DEST" "$NAME.${TS}.XXXXXX")
+export TMPDIR="$WORK"
+trap 'rm -rf "$WORK"' EXIT INT TERM
+STAGE="$WORK/$NAME-$TS"
+mkdir -p "$STAGE"
+
+# ── Log files (glob-based; both possible directories) ─────────────────────────
+# Keep these globs in sync with MainWindow's shutdown log copy (collectableLogGlobs).
+for dir in /var/log/avrunner /tmp; do
+    [ -d "$dir" ] || continue
+    for pat in 'avrunner*.log*' 'avrunner-file-diff*.txt' 'dislocker.log'; do
+        for f in "$dir"/$pat; do
+            [ -f "$f" ] || continue
+            cp -p "$f" "$STAGE/" 2>/dev/null || true
+        done
+    done
+done
+
+# ── Config ────────────────────────────────────────────────────────────────────
+mkdir -p "$STAGE/config"
+if [ -f "$HOME/.config/avrunnerrc" ]; then
+    cp -p "$HOME/.config/avrunnerrc" "$STAGE/config/" 2>/dev/null || true
+fi
+if [ -d /usr/share/avrunner/scanners ]; then
+    mkdir -p "$STAGE/config/scanners"
+    for f in /usr/share/avrunner/scanners/*.conf; do
+        [ -f "$f" ] || continue
+        cp -p "$f" "$STAGE/config/scanners/" 2>/dev/null || true
+    done
+fi
+
+# ── System info (all unprivileged) ────────────────────────────────────────────
+{
+    echo "# avrunner debug report — $TS  (scope: $SCOPE)"
+    echo
+    echo "## version"
+    avrunner --version 2>/dev/null || echo "(avrunner --version unavailable)"
+    echo
+    echo "## uname"; uname -a
+    echo
+    echo "## os-release"; cat /etc/os-release 2>/dev/null || true
+    echo
+    echo "## NTFS drivers"
+    echo "ntfs-3g:      $(command -v ntfs-3g || echo 'not found')"
+    echo "ntfs3 module: $(modinfo ntfs3 >/dev/null 2>&1 && echo present || echo 'not present')"
+    echo
+    echo "## df -h"; df -h 2>/dev/null || true
+    echo
+    echo "## lsblk"; lsblk -f 2>/dev/null || true
+    echo
+    echo "## findmnt"; findmnt 2>/dev/null || true
+    echo
+    echo "## relevant packages"
+    dpkg -l 2>/dev/null | grep -iE 'ntfs|fuse|clamav|avrunner' || true
+} > "$STAGE/system-info.txt" 2>&1
+
+# ── Privileged logs (dmesg + journalctl) for --scope full ─────────────────────
+if [ "$SCOPE" = full ]; then
+    HELPER=/usr/lib/avrunner/avrunner-debug-collect
+    if [ -x "$HELPER" ]; then
+        pkexec "$HELPER" dmesg > "$STAGE/dmesg.txt" 2>/dev/null \
+            || echo "(dmesg unavailable — authorisation declined or failed)" > "$STAGE/dmesg.txt"
+        pkexec "$HELPER" journal > "$STAGE/journal.txt" 2>/dev/null \
+            || echo "(journal unavailable — authorisation declined or failed)" > "$STAGE/journal.txt"
+        pkexec "$HELPER" backtrace > "$STAGE/coredump-backtrace.txt" 2>/dev/null \
+            || echo "(coredump backtrace unavailable — authorisation declined or failed)" > "$STAGE/coredump-backtrace.txt"
+    else
+        echo "($HELPER not installed — dmesg/journal/backtrace skipped)" > "$STAGE/dmesg.txt"
+    fi
+fi
+
+# ── Package the zip (its temp files land in TMPDIR=$WORK on DESINFECT_D) ───────
+OUT="$DEST/$NAME-$TS.zip"
+rm -f "$OUT"
+( cd "$WORK" && zip -r -q "$OUT" "$NAME-$TS" )
+
+echo "$OUT"

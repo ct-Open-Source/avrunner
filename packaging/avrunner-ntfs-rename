@@ -1,0 +1,69 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+export LC_ALL=C
+# avrunner-ntfs-rename — privileged file rename helper
+#
+# Called by avrunner via pkexec to rename files on NTFS partitions
+# that are owned by root (uid=0 mount).
+#
+# Usage:
+#   avrunner-ntfs-rename <old-path> <new-path>
+#
+# Security:
+#   - Both paths must be under /run/avrunner/* or /tmp/avrunner-*
+#   - Target must not already exist (no clobber)
+#
+# Exit codes:
+#   0  success
+#   1  wrong arguments or security check failed
+#   2  rename failed
+
+set -e
+
+if [ "$#" -ne 2 ]; then
+    echo "Usage: avrunner-ntfs-rename <old-path> <new-path>" >&2
+    exit 1
+fi
+
+OLD_PATH="$1"
+NEW_PATH="$2"
+
+# Security: only allow renames under avrunner mount directories.  Both
+# runtime prefixes are accepted (MountManager::runtimePrefix() resolves to
+# /run/avrunner/ when available, else the /tmp/avrunner- fallback), matching
+# avrunner-ntfs-remount and the Places-integration cleanup.
+case "$OLD_PATH" in
+    /run/avrunner/*|/tmp/avrunner-*) ;;
+    *)
+        echo "avrunner-ntfs-rename: refusing to rename '$OLD_PATH' (not an avrunner path)" >&2
+        exit 1
+        ;;
+esac
+
+case "$NEW_PATH" in
+    /run/avrunner/*|/tmp/avrunner-*) ;;
+    *)
+        echo "avrunner-ntfs-rename: refusing to rename to '$NEW_PATH' (not an avrunner path)" >&2
+        exit 1
+        ;;
+esac
+
+# Source must exist.
+if [ ! -e "$OLD_PATH" ]; then
+    echo "avrunner-ntfs-rename: source does not exist: '$OLD_PATH'" >&2
+    exit 2
+fi
+
+# Target must not exist (no clobber).
+if [ -e "$NEW_PATH" ]; then
+    echo "avrunner-ntfs-rename: target already exists: '$NEW_PATH'" >&2
+    exit 2
+fi
+
+if ! /bin/mv -- "$OLD_PATH" "$NEW_PATH"; then
+    echo "avrunner-ntfs-rename: rename failed" >&2
+    exit 2
+fi
+
+exit 0

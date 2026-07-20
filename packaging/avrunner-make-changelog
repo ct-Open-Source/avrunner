@@ -1,0 +1,58 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Generate a Debian changelog from annotated git tags, newest first.
+#
+# One changelog stanza per annotated tag; the tag's message lines become the
+# entries (a leading "- " or "* " list marker is normalised away).  Lightweight
+# tags are ignored.  If there are no annotated tags the output is empty — the
+# packaging step then ships no changelog, per project policy: no tags, no entry.
+#
+# Usage: avrunner-make-changelog [PACKAGE] [DISTRIBUTION] [MAINTAINER]
+#   PACKAGE       source/package name           (default: avrunner)
+#   DISTRIBUTION  changelog distribution field  (default: noble)
+#   MAINTAINER    "Name <email>" trailer        (default: Maintainer: from
+#                 packaging/debian/control, else Desinfec't <desinfect@ct.de>)
+set -eu
+
+pkg="${1:-avrunner}"
+dist="${2:-noble}"
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+control="${script_dir}/debian/control"
+maint="${3:-}"
+if [ -z "$maint" ] && [ -r "$control" ]; then
+    maint=$(sed -n 's/^Maintainer:[[:space:]]*//p' "$control" | head -n1)
+fi
+[ -n "$maint" ] || maint="Desinfec't <desinfect@ct.de>"
+
+# Annotated tags only (%(objecttype) == tag), newest first by tagger date.
+# Annotated tags only (%(objecttype) == tag), newest version first.  A
+# version-aware sort puts e.g. 1.10 above 1.9 and is stable when two tags
+# share a tagger date (unlike -taggerdate).
+tags=$(git for-each-ref --sort=-version:refname \
+         --format='%(objecttype) %(refname:short)' refs/tags \
+       | awk '$1 == "tag" { print $2 }')
+
+# No annotated tags -> no changelog at all.
+[ -n "$tags" ] || exit 0
+
+for tag in $tags; do
+    ver=${tag#v}
+    date=$(git for-each-ref --format='%(taggerdate:rfc2822)' "refs/tags/${tag}")
+
+    printf '%s (%s-1) %s; urgency=low\n\n' "$pkg" "$ver" "$dist"
+
+    # The annotated tag message (subject + body), stopping before any PGP
+    # signature.  Strip a leading list marker, drop blank lines, bullet the
+    # rest.  (A sed pipeline, not a while-read loop, to avoid a set -e abort
+    # on the trailing empty line.)
+    git tag -l --format='%(contents)' "$tag" \
+        | sed -e '/^-----BEGIN PGP/,$d' \
+              -e 's/^[[:space:]]*[-*][[:space:]]*//' \
+              -e '/^[[:space:]]*$/d' \
+              -e 's/^/  * /'
+
+    # Trailer: exactly two spaces before the RFC-2822 date (Debian format).
+    printf '\n -- %s  %s\n\n' "$maint" "$date"
+done

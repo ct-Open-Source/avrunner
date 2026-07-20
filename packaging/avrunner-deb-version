@@ -1,0 +1,41 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Derive the upstream version string from git, used for both the tarball
+# artifact name and the Debian package version.  One source of truth so the
+# tarball and the .deb never disagree.
+#
+#   exact release tag       v0.9.0            -> 0.9.0
+#   N commits after a tag    v0.9.0-3-gabc123 -> 0.9.0+3.gabc123
+#   before the first tag     (git can't describe) -> <APP_VERSION>~<count>.g<sha>
+#
+# Ordering rationale (dpkg --compare-versions):
+#   "+something" sorts ABOVE the release, so post-tag dev builds supersede it
+#   (0.9.0 < 0.9.0+3.g... < 0.9.1).
+#   "~something" sorts BELOW it, so the pre-first-tag fallback builds lead up
+#   to the upcoming APP_VERSION (APP_VERSION~N.g... < APP_VERSION).
+#
+# Usage: avrunner-deb-version [SHORT_SHA]
+#   SHORT_SHA  short commit hash for the no-tag fallback (default: git HEAD)
+set -eu
+
+short_sha="${1:-}"
+
+desc=$(git describe --tags 2>/dev/null || true)
+desc=${desc#v}
+
+if printf '%s' "$desc" | grep -qP '^\d+\.\d+\.\d+$'; then
+    # Exact release tag.
+    printf '%s\n' "$desc"
+elif printf '%s' "$desc" | grep -qP '^\d+\.\d+\.\d+-\d+-g'; then
+    # N commits after the last tag: BASE-N-gSHA -> BASE+N.gSHA (sorts above BASE).
+    base=$(printf '%s' "$desc" | grep -oP '^\d+\.\d+\.\d+')
+    suffix=$(printf '%s' "$desc" | sed "s/^${base}-//; s/-/./")
+    printf '%s+%s\n' "$base" "$suffix"
+else
+    # No tags yet: pre-release of the version declared in CMakeLists.txt.
+    base=$(grep 'set(APP_VERSION' CMakeLists.txt | grep -oP '\d+\.\d+\.\d+')
+    count=$(git rev-list --count HEAD 2>/dev/null || echo 0)
+    [ -n "$short_sha" ] || short_sha=$(git rev-parse --short HEAD 2>/dev/null || echo 0)
+    printf '%s~%s.g%s\n' "$base" "$count" "$short_sha"
+fi

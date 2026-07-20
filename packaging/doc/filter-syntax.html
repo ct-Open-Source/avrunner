@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+body { font-family: sans-serif; font-size: 10pt; margin: 12px; }
+h2 { color: #2c3e50; margin-top: 18px; margin-bottom: 6px; }
+h3 { color: #34495e; margin-top: 14px; margin-bottom: 4px; }
+code { background: #f0f0f0; padding: 2px 5px; border-radius: 3px; font-size: 9pt; }
+pre { background: #f0f0f0; padding: 8px; border-radius: 4px; font-size: 9pt; overflow-x: auto; margin: 6px 0; }
+dt { font-weight: bold; margin-top: 8px; }
+dd { margin-left: 16px; margin-bottom: 4px; }
+.note { background: #fffde7; border-left: 3px solid #fdd835; padding: 6px 10px; margin: 8px 0; font-size: 9pt; }
+.example { margin: 4px 0 4px 16px; }
+</style>
+</head>
+<body>
+
+<h2>Scanfilterausdrücke</h2>
+
+<p>Die Filteroption akzeptiert find-artige Prädikate, um festzulegen,
+welche Dateien dem Scanner präsentiert werden. Alle Prädikate sind
+<em>inklusiv</em>: Eine Datei ist nur dann für den Scanner sichtbar,
+wenn sie den Filter erfüllt. Dateien, die nicht passen, werden
+ausgeblendet. Mit <code>-not</code> lässt sich ein Prädikat umkehren,
+um einen Ausschlussfilter zu erzeugen.</p>
+
+<p>Mehrere Prädikate werden implizit mit UND verknüpft. ODER- und
+NICHT-Verknüpfungen sind ebenfalls verfügbar. Verzeichnisse sind
+unabhängig von Filtern immer sichtbar, damit der Scanner den
+Verzeichnisbaum durchlaufen kann.</p>
+
+<h2>Prädikate</h2>
+
+<h3>Dateigröße</h3>
+<dl>
+<dt><code>-size [+|-]N[c|k|M|G]</code></dt>
+<dd>Filtert nach Dateigröße. <code>+</code> bedeutet größer als,
+<code>-</code> bedeutet kleiner als. Ohne Vorzeichen: exakte
+Übereinstimmung.
+<br>Suffixe: <code>c</code> (Bytes), <code>k</code> (KiB),
+<code>M</code> (MiB), <code>G</code> (GiB).
+<div class="example">
+<code>-size +10M</code> &mdash; Dateien größer als 10 MiB<br>
+<code>-size -4k</code> &mdash; Dateien kleiner als 4 KiB
+</div>
+</dd>
+</dl>
+
+<h3>Dateiname</h3>
+<dl>
+<dt><code>-name 'MUSTER'</code></dt>
+<dd>Dateiname entspricht einem Shell-Glob-Muster
+(Groß-/Kleinschreibung wird unterschieden).
+<div class="example"><code>-name '*.exe'</code></div>
+</dd>
+
+<dt><code>-iname 'MUSTER'</code></dt>
+<dd>Wie <code>-name</code>, aber ohne Beachtung der
+Groß-/Kleinschreibung.
+<div class="example"><code>-iname '*.DLL'</code></div>
+</dd>
+</dl>
+
+<h3>Dateiendungs-Liste</h3>
+<dl>
+<dt><code>-ext 'END1,END2,...'</code></dt>
+<dd>Dateiendung stimmt mit einem Eintrag der komma-getrennten Liste
+überein (Groß-/Kleinschreibung wird unterschieden). Endungen ohne
+führende Punkte angeben.
+<div class="example"><code>-ext 'exe,dll,sys'</code></div>
+</dd>
+
+<dt><code>-iext 'END1,END2,...'</code></dt>
+<dd>Wie <code>-ext</code>, aber ohne Beachtung der
+Groß-/Kleinschreibung.
+<div class="example"><code>-iext 'log,tmp,bak'</code></div>
+</dd>
+</dl>
+
+<h3>Regulärer Ausdruck</h3>
+<dl>
+<dt><code>-regex 'MUSTER'</code></dt>
+<dd>Dateiname wird gegen einen regulären Ausdruck geprüft
+(Groß-/Kleinschreibung wird unterschieden). Das Muster wird auf
+den Dateinamen angewandt, nicht auf den vollständigen Pfad.
+<div class="example"><code>-regex '\.(exe|dll|sys)$'</code></div>
+</dd>
+
+<dt><code>-iregex 'MUSTER'</code></dt>
+<dd>Wie <code>-regex</code>, aber ohne Beachtung der
+Groß-/Kleinschreibung.</dd>
+</dl>
+
+<h3>Änderungszeitpunkt</h3>
+<dl>
+<dt><code>-mtime [+|-]N</code></dt>
+<dd>Filtert nach Änderungszeitpunkt in Tagen relativ zur aktuellen
+Zeit. Kompatibel mit <code>find</code>(1).
+<div class="example">
+<code>-mtime -90</code> &mdash; in den letzten 90 Tagen geändert<br>
+<code>-mtime +365</code> &mdash; vor mehr als 365 Tagen geändert<br>
+<code>-mtime 7</code> &mdash; genau vor 7 Tagen geändert
+(24-Stunden-Fenster)
+</div>
+</dd>
+
+<dt><code>-newer DATUM</code></dt>
+<dd>Dateien, die nach <em>DATUM</em> geändert wurden
+(Format: <code>JJJJ-MM-TT</code>).
+<div class="note">avrunner-Erweiterung, keine
+Standard-<code>find</code>-Syntax.</div>
+</dd>
+
+<dt><code>-older DATUM</code></dt>
+<dd>Dateien, die vor <em>DATUM</em> geändert wurden.
+<div class="note">avrunner-Erweiterung.</div>
+</dd>
+</dl>
+
+<h3>Dateityp</h3>
+<dl>
+<dt><code>-type ZEICHEN</code></dt>
+<dd>Dateityp: <code>f</code> (reguläre Datei), <code>d</code>
+(Verzeichnis), <code>l</code> (Symbolischer Link).
+<div class="note">Verzeichnisse sind unabhängig von Filtern immer
+sichtbar, damit der Scanner den Verzeichnisbaum durchlaufen
+kann.</div>
+</dd>
+</dl>
+
+<h2>Verknüpfungen</h2>
+<dl>
+<dt>UND (implizit)</dt>
+<dd>Alle Prädikate werden standardmäßig mit UND verknüpft. Eine Datei
+muss <em>alle</em> Prädikate erfüllen, um sichtbar zu sein.
+<div class="example"><code>-size +1M -iext 'exe,dll'</code> &mdash;
+Dateien größer als 1 MiB, die .exe oder .dll sind.</div>
+</dd>
+
+<dt><code>-not PRÄDIKAT</code></dt>
+<dd>Kehrt das folgende Prädikat um. Macht aus einem inklusiven Filter
+einen Ausschlussfilter.
+<div class="example"><code>-not -iext 'log,tmp,bak'</code> &mdash;
+zeigt alles <em>außer</em> .log-, .tmp- und .bak-Dateien.</div>
+</dd>
+
+<dt><code>-or</code></dt>
+<dd>Verknüpft das vorangehende und das folgende Prädikat mit
+ODER-Logik.
+<div class="example"><code>-name '*.exe' -or -name '*.dll'</code>
+&mdash; zeigt .exe- oder .dll-Dateien.</div>
+</dd>
+</dl>
+
+<h2>Typische Filtermuster</h2>
+<dl>
+<dt>Nur ausführbare Dateien scannen</dt>
+<dd><pre>-iext 'exe,dll,sys,com,bat,cmd,ps1,msi'</pre></dd>
+
+<dt>Log- und Temp-Dateien ausschließen</dt>
+<dd><pre>-not -iext 'log,tmp,bak,old,cache'</pre></dd>
+
+<dt>Nur kürzlich geänderte Dateien</dt>
+<dd><pre>-mtime -90</pre></dd>
+
+<dt>Große Dateien bestimmter Typen</dt>
+<dd><pre>-size +1M -iext 'exe,dll'</pre></dd>
+
+<dt>Ausführbare Dateien oder Dateien über 10 MB</dt>
+<dd><pre>-iext 'exe,dll' -or -size +10M</pre></dd>
+
+<dt>Symbolische Links überspringen</dt>
+<dd><pre>-not -type l</pre></dd>
+
+<dt>Dateien dieses Jahres, ohne Temp-Dateien</dt>
+<dd><pre>-newer 2026-01-01 -not -iext 'tmp,bak'</pre></dd>
+</dl>
+
+</body>
+</html>

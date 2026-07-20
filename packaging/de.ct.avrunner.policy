@@ -1,0 +1,302 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<!DOCTYPE policyconfig PUBLIC
+    "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+    "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+
+<!--
+  de.ct.avrunner.policy
+  ========================
+  Polkit actions for avrunner:
+
+  de.ct.avrunner.scan            - run antivirus scanner binaries as root
+  de.ct.avrunner.bitlocker-mount - mount a BitLocker partition (single auth dialog)
+  de.ct.avrunner.bitlocker-umount- unmount a BitLocker partition (single auth dialog)
+
+  Installation:
+    sudo cp packaging/de.ct.avrunner.policy \
+         /usr/share/polkit-1/actions/de.ct.avrunner.policy
+    sudo install -Dm755 packaging/avrunner-ntfs-mount \
+         /usr/lib/avrunner/avrunner-ntfs-mount
+    sudo install -Dm755 packaging/avrunner-partition-umount \
+         /usr/lib/avrunner/avrunner-partition-umount
+    sudo install -Dm755 packaging/avrunner-ntfs-remount \
+         /usr/lib/avrunner/avrunner-ntfs-remount
+    sudo install -Dm755 packaging/avrunner-ntfs-rename \
+         /usr/lib/avrunner/avrunner-ntfs-rename
+    sudo install -Dm755 packaging/avrunner-bitlocker-mount \
+         /usr/lib/avrunner/avrunner-bitlocker-mount
+    sudo install -Dm755 packaging/avrunner-bitlocker-umount \
+         /usr/lib/avrunner/avrunner-bitlocker-umount
+    sudo install -Dm755 packaging/avrunner-cleanup \
+         /usr/lib/avrunner/avrunner-cleanup
+    sudo install -Dm755 packaging/avrunner-fsanalyze-parallel \
+         /usr/lib/avrunner/avrunner-fsanalyze-parallel
+-->
+
+<policyconfig>
+
+  <vendor>AVRunner</vendor>
+  <vendor_url>https://github.com/example/avrunner</vendor_url>
+
+  <!-- Antivirus scanner action -->
+
+  <action id="de.ct.avrunner.scan">
+
+    <description>Run antivirus scanner as root</description>
+    <message>Authentication is required to run the antivirus scanner
+with elevated privileges so it can read all files on the system.</message>
+
+    <icon_name>security-high</icon_name>
+
+    <defaults>
+      <allow_active>auth_admin_keep</allow_active>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_any>no</allow_any>
+    </defaults>
+
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/clamscan</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">/opt/eset/esets/sbin/esets_scan</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">/opt/ikarus/t3scan_l64</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/freshclam</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">/opt/eset/esets/sbin/esets_update</annotate>
+    <annotate key="org.freedesktop.policykit.exec.path">/opt/ikarus/t3update_l64</annotate>
+
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">false</annotate>
+
+  </action>
+
+  <!--
+    BitLocker mount action.
+    avrunner-bitlocker-mount is a dedicated helper script that runs
+    dislocker + losetup + mount in a single root process, so the user
+    sees exactly one authentication dialog instead of one per command.
+  -->
+  <!--
+    BitLocker metadata action.
+    Reads key protector identifiers so the user can look up their
+    recovery key in the Microsoft recovery portal by Identifier.
+  -->
+  <action id="de.ct.avrunner.bitlocker-metadata">
+
+    <description>Read BitLocker key protector metadata</description>
+    <message>Authentication is required to read BitLocker metadata from
+the partition (needed to identify your recovery key).</message>
+
+    <icon_name>drive-harddisk</icon_name>
+
+    <defaults>
+      <allow_active>auth_admin_keep</allow_active>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_any>no</allow_any>
+    </defaults>
+
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/avrunner/avrunner-bitlocker-metadata</annotate>
+
+  </action>
+
+  <action id="de.ct.avrunner.bitlocker-mount">
+
+    <description>Mount a BitLocker-encrypted partition</description>
+    <message>Authentication is required to unlock and mount a
+BitLocker-encrypted Windows partition for virus scanning.</message>
+
+    <icon_name>drive-harddisk</icon_name>
+
+    <defaults>
+      <allow_active>auth_admin_keep</allow_active>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_any>no</allow_any>
+    </defaults>
+
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/avrunner/avrunner-bitlocker-mount</annotate>
+
+  </action>
+
+  <!--
+    Plain NTFS mount action.
+    avrunner-ntfs-mount mounts a non-BitLocker NTFS partition read-only
+    into a directory under /tmp/avrunner-*.
+  -->
+  <action id="de.ct.avrunner.ntfs-mount">
+
+    <description>Mount a Windows NTFS partition read-only</description>
+    <message>Authentication is required to mount a
+Windows NTFS partition.</message>
+
+    <icon_name>drive-harddisk</icon_name>
+
+    <defaults>
+      <allow_active>auth_admin_keep</allow_active>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_any>no</allow_any>
+    </defaults>
+
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/avrunner/avrunner-ntfs-mount</annotate>
+
+  </action>
+
+  <!--
+    NTFS remount action.
+    avrunner-ntfs-remount switches a mounted NTFS partition between
+    read-only and read-write mode (for cleaning infected files).
+  -->
+  <action id="de.ct.avrunner.ntfs-remount">
+
+    <description>Remount a Windows NTFS partition</description>
+    <message>Authentication is required to remount a
+Windows NTFS partition (needed to rename infected files).</message>
+
+    <icon_name>drive-harddisk</icon_name>
+
+    <defaults>
+      <allow_active>auth_admin_keep</allow_active>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_any>no</allow_any>
+    </defaults>
+
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/avrunner/avrunner-ntfs-remount</annotate>
+
+  </action>
+
+  <!--
+    NTFS rename action.
+    avrunner-ntfs-rename renames files on NTFS partitions that are
+    owned by root (uid=0 mount) during the cleaning step.
+  -->
+  <action id="de.ct.avrunner.ntfs-rename">
+
+    <description>Rename files on a Windows NTFS partition</description>
+    <message>Authentication is required to rename infected files
+on a Windows NTFS partition.</message>
+
+    <icon_name>edit-rename</icon_name>
+
+    <defaults>
+      <allow_active>auth_admin_keep</allow_active>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_any>no</allow_any>
+    </defaults>
+
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/avrunner/avrunner-ntfs-rename</annotate>
+
+  </action>
+
+  <!--
+    Partition unmount action.
+    avrunner-partition-umount unmounts a plain (non-BitLocker) partition
+    and removes its temp directory under /run/avrunner/<instance>/ or
+    /tmp/avrunner-<instance>/.  Filesystem-agnostic — works for NTFS,
+    exFAT and VFAT.
+  -->
+  <action id="de.ct.avrunner.partition-umount">
+
+    <description>Unmount a Windows partition</description>
+    <message>Authentication is required to unmount a
+Windows partition.</message>
+
+    <icon_name>drive-harddisk</icon_name>
+
+    <defaults>
+      <allow_active>auth_admin_keep</allow_active>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_any>no</allow_any>
+    </defaults>
+
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/avrunner/avrunner-partition-umount</annotate>
+
+  </action>
+
+  <!--
+    BitLocker unmount action.
+    avrunner-bitlocker-umount runs umount + losetup -d + umount (FUSE)
+    in a single root process.
+  -->
+  <action id="de.ct.avrunner.bitlocker-umount">
+
+    <description>Unmount a BitLocker-encrypted partition</description>
+    <message>Authentication is required to unmount a
+BitLocker-encrypted Windows partition.</message>
+
+    <icon_name>media-eject</icon_name>
+
+    <defaults>
+      <allow_active>auth_admin_keep</allow_active>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_any>no</allow_any>
+    </defaults>
+
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/avrunner/avrunner-bitlocker-umount</annotate>
+
+  </action>
+
+  <!--
+    Startup cleanup action.
+    avrunner-cleanup reads /proc/mounts and unmounts all leftover
+    avrunner mount points from previous instances in one root process.
+  -->
+  <action id="de.ct.avrunner.cleanup">
+
+    <description>Clean up leftover avrunner mounts from a previous session</description>
+    <message>Authentication is required to clean up Windows partition
+mounts left over from a previous AVRunner session.</message>
+
+    <icon_name>media-eject</icon_name>
+
+    <defaults>
+      <allow_active>auth_admin_keep</allow_active>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_any>no</allow_any>
+    </defaults>
+
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/avrunner/avrunner-cleanup</annotate>
+
+  </action>
+
+  <!--
+    Generic scanner admin action.
+    avrunner-run-as-root is a whitelisted wrapper that runs scanner
+    binaries (updaters, licence checks, signature queries) as root.
+    The whitelist is built into the helper script.
+  -->
+  <action id="de.ct.avrunner.scanner-admin">
+
+    <description>Run scanner administration commands</description>
+    <message>Authentication is required to run scanner maintenance
+commands (signature updates, licence checks).</message>
+
+    <icon_name>security-high</icon_name>
+
+    <defaults>
+      <allow_active>auth_self_keep</allow_active>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_any>no</allow_any>
+    </defaults>
+
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/avrunner/avrunner-run-as-root</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">false</annotate>
+
+  </action>
+
+  <action id="de.ct.avrunner.debug-collect">
+
+    <description>Collect system logs for an avrunner debug report</description>
+    <message>Authentication is required to read the kernel log (dmesg), the
+system journal and crash backtraces for the debug report.</message>
+
+    <icon_name>tools-report-bug</icon_name>
+
+    <defaults>
+      <allow_active>auth_admin_keep</allow_active>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_any>no</allow_any>
+    </defaults>
+
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/avrunner/avrunner-debug-collect</annotate>
+
+  </action>
+
+</policyconfig>

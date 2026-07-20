@@ -1,0 +1,128 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+export LC_ALL=C
+# avrunner-bitlocker-metadata — read BitLocker key protector identifiers
+#
+# Usage:
+#   avrunner-bitlocker-metadata <device> <output-file>
+#
+# Runs dislocker-metadata -V <device>.  Writes to <output-file>:
+#   - line 1: "CLEARKEY:yes" or "CLEARKEY:no" (volume carries a plaintext VMK
+#     / clear key — mountable with dislocker's clear-key method, no secret)
+#   - line 2: "CONVERTING:yes" or "CONVERTING:no" (BitLocker conversion still
+#     in progress — has an active Encrypt-On-Write region; not mountable yet)
+#   - following lines: one Identifier GUID per "Recovery Password (numerical
+#     password)" key protector block, if any.
+#
+# Exit codes:
+#   0  one or more identifiers written
+#   1  wrong number of arguments
+#   2  dislocker-metadata not found
+#   3  dislocker-metadata failed (no output)
+#   4  no Recovery Password protectors found
+#
+# Supports dislocker-metadata output formats:
+#   - "Key protector #N" blocks with "Identifier:" field (older)
+#   - "Datum n°N" blocks with "Recovery Key GUID:" field (v0.7.3+)
+
+if [ "$#" -ne 2 ]; then
+    echo "Usage: avrunner-bitlocker-metadata <device> <output-file>" >&2
+    exit 1
+fi
+
+DEVICE="$1"
+OUTFILE="$2"
+
+META_BIN=""
+for candidate in /usr/bin/dislocker-metadata /usr/sbin/dislocker-metadata; do
+    if [ -x "$candidate" ]; then
+        META_BIN="$candidate"
+        break
+    fi
+done
+
+if [ -z "$META_BIN" ]; then
+    echo "dislocker-metadata not found" >&2
+    exit 2
+fi
+
+# Capture output; dislocker-metadata exits non-zero on some versions even
+# on success, so we check for content rather than exit code.
+METADATA=$("$META_BIN" -V "$DEVICE" 2>&1)
+if [ -z "$METADATA" ]; then
+    echo "dislocker-metadata produced no output for $DEVICE" >&2
+    exit 3
+fi
+
+# Parse key protector blocks.  We do a two-pass approach:
+# 1. split the output into per-protector blocks at "Key protector #" lines
+# 2. for each block that contains "Recovery Password", print the Identifier
+
+# First line of the output file is always a clear-key marker that the
+# caller parses out:  CLEARKEY:yes | CLEARKEY:no.
+#
+# dislocker-metadata -V prints a block headed
+#   =======[ There's a clear key here ]========
+# when the volume has a VMK datum carrying a nested plaintext KEY datum, i.e.
+# the volume master key is stored in the clear (typical of Windows device
+# encryption before a recovery key is escrowed).  That is exactly the
+# condition under which dislocker's clear-key method unlocks the volume with
+# no secret, so we key off this marker.
+#
+# NOTE: there is no "Protection: VMK protected with clear key" line in
+# dislocker-metadata -V output — that earlier guess was wrong and matched
+# nothing.  If this marker ever over-triggers, the reliable arbiter is
+# dislocker itself attempting clear-key VMK derivation, not the metadata text.
+if echo "$METADATA" | grep -q "There's a clear key here"; then
+    CLEARKEY="yes"
+else
+    CLEARKEY="no"
+fi
+printf 'CLEARKEY:%s\n' "$CLEARKEY" > "$OUTFILE"
+
+# A volume whose BitLocker conversion is still running carries an active
+# Encrypt-On-Write region; dislocker-metadata -V reports
+#   Volume has EOW_INFORMATION_OFFSET_GUID.
+# for it.  That line disappears once conversion finishes (verified: the same
+# volume showed it at 96.8% and lost it at 100%).  dislocker cannot present a
+# valid NTFS for such a volume yet, so flag it for the caller as line 2.
+if echo "$METADATA" | grep -q "EOW_INFORMATION_OFFSET_GUID"; then
+    CONVERTING="yes"
+else
+    CONVERTING="no"
+fi
+printf 'CONVERTING:%s\n' "$CONVERTING" >> "$OUTFILE"
+
+# Use awk for robust multi-line block parsing.
+#
+# dislocker-metadata v0.7.3 format uses "Datum n°N" blocks (not
+# "Key protector #").  Recovery-password protectors are VMK datums
+# whose "Recovery Key GUID" field (with or without "[* ... *]"
+# decoration) is the identifier shown in the Microsoft recovery portal.
+#
+# We collect every line matching:
+#   Recovery Key GUID: '<GUID>'
+#   [* Recovery Key GUID *]: '<GUID>'
+# and extract the GUID between single quotes.
+
+# The GUID regex is passed as an awk -v variable to avoid single-quote
+# quoting conflicts inside the awk script (script runs under /bin/sh).
+GUID_RE="'[0-9A-Fa-f-]{36}'"
+echo "$METADATA" | awk -v re="$GUID_RE" '
+/Recovery Key GUID/ {
+    if (match($0, re)) {
+        guid = substr($0, RSTART+1, RLENGTH-2)
+        print guid
+    }
+}
+' >> "$OUTFILE"
+
+# Success if the volume has a clear key OR at least one recovery-password
+# protector.  GUID lines are every line except the CLEARKEY marker.
+GUID_COUNT=$(grep -cvE '^(CLEARKEY|CONVERTING):' "$OUTFILE")
+if [ "$CLEARKEY" = "no" ] && [ "$GUID_COUNT" -eq 0 ]; then
+    exit 4
+fi
+
+exit 0

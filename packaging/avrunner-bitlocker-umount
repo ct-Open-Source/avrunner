@@ -1,0 +1,87 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+export LC_ALL=C
+# avrunner-bitlocker-umount — privileged BitLocker unmount helper
+#
+# Called by avrunner via a single pkexec invocation so the user only
+# sees one authentication dialog for the entire unmount sequence.
+#
+# Usage:
+#   avrunner-bitlocker-umount <ntfs-dir> <loop-dev> <dislocker-dir>
+#
+# <loop-dev> may be empty — the script will discover it from <ntfs-dir>
+# via losetup --list.
+#
+# Steps performed as root:
+#   1. umount <ntfs-dir>
+#   2. losetup -d <loop-dev>   (discovered from ntfs-dir if not given)
+#   3. umount <dislocker-dir>  (dislocker FUSE layer)
+#      fallback: fusermount3 -u <dislocker-dir>
+#
+# Exit codes:
+#   0  all steps succeeded (or were skipped because already unmounted)
+#   1  wrong number of arguments
+#   3  NTFS mountpoint is busy
+
+if [ "$#" -ne 3 ]; then
+    echo "Usage: avrunner-bitlocker-umount <ntfs-dir> <loop-dev> <dislocker-dir>" >&2
+    exit 1
+fi
+
+NTFS_DIR="$1"
+LOOP_DEV="$2"
+DISLOCKER_DIR="$3"
+
+# Step 1: unmount NTFS layer
+if findmnt -n "$NTFS_DIR" >/dev/null 2>&1; then
+    ERRTMP="/tmp/avrunner-umount-err.$$"
+    if ! /bin/umount "$NTFS_DIR" 2>"$ERRTMP"; then
+        ERR=$(cat "$ERRTMP" 2>/dev/null)
+        rm -f "$ERRTMP"
+        case "$ERR" in
+            *busy*)
+                echo "$ERR" >&2
+                exit 3
+                ;;
+        esac
+        echo "avrunner-bitlocker-umount: umount NTFS failed: $ERR" >&2
+        # Continue anyway — try to clean up what we can.
+    fi
+    rm -f "$ERRTMP"
+fi
+
+# Step 2: detach loop device
+# If loop-dev was not passed, discover it from the dislocker-file backing file.
+if [ -z "$LOOP_DEV" ] && [ -n "$DISLOCKER_DIR" ]; then
+    LOOP_DEV=$(/sbin/losetup -j "$DISLOCKER_DIR/dislocker-file" 2>/dev/null \
+        | awk -F: '{print $1; exit}')
+fi
+if [ -n "$LOOP_DEV" ]; then
+    /sbin/losetup -d "$LOOP_DEV" 2>/dev/null || true
+fi
+
+# Allow the kernel to release references before unmounting dislocker.
+sync
+sleep 0.2
+
+# Step 3: unmount dislocker FUSE layer
+# Retry briefly — the kernel may take a moment to release the backing file
+# after the loop device is detached.
+DISLOCKER_OK=false
+for i in 1 2 3 4 5; do
+    if /bin/umount "$DISLOCKER_DIR" 2>/dev/null; then
+        DISLOCKER_OK=true
+        break
+    elif fusermount3 -u "$DISLOCKER_DIR" 2>/dev/null; then
+        DISLOCKER_OK=true
+        break
+    fi
+    sleep 0.5
+done
+
+if ! $DISLOCKER_OK; then
+    echo "avrunner-bitlocker-umount: dislocker umount failed after retries" >&2
+fi
+
+exit 0

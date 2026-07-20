@@ -1,0 +1,424 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+export LC_ALL=C
+# avrunner-ntfs-remount — privileged remount helper
+#
+# Despite the historic name, this helper works for any filesystem
+# avrunner mounts (NTFS via kernel ntfs/ntfs3, ntfs-3g via FUSE,
+# exFAT, VFAT/FAT32).  The name is kept to avoid churning the
+# polkit action and the install paths; consider it the "partition
+# remount" counterpart to avrunner-partition-umount.
+#
+# Called by avrunner via pkexec to switch a mounted partition
+# between read-only and read-write modes — used by the clean
+# (rename) phase after a scan.
+#
+# Usage:
+#   avrunner-ntfs-remount <rw|ro> [--force] <mountpoint>
+#
+# Arguments:
+#   rw|ro        Target mode: read-write or read-only
+#   --force      (optional, only with rw) Use force option for ntfs3
+#                kernel driver to override a dirty-bit lock.  Silently
+#                ignored for non-NTFS filesystems where the concept
+#                does not apply.
+#   <mountpoint> Path to the mounted partition
+#
+# Strategy:
+#   1. Try mount -o remount (fast path).  Filesystem-agnostic — the
+#      kernel handles the actual switch.  Used for ro switches and for
+#      rw switches of non-NTFS filesystems (exFAT/VFAT), where it is
+#      reliable.
+#   2. Verify via findmnt that the switch actually took effect.
+#   3. For an rw switch of any NTFS-family filesystem the fast remount is
+#      NOT trusted, even when findmnt reports "rw":
+#        * kernel ntfs3 flips the generic VFS rw flag on remount without
+#          re-evaluating the volume, so it shows "rw" while the driver stays
+#          read-only and writes fail with EROFS;
+#        * ntfs-3g (findmnt type "fuseblk") does not implement remount at
+#          all — `mount -o remount,rw` marks the mount "rw" in /proc/mounts
+#          but writes still fail (Ubuntu bug #186117: "You have to umount
+#          volume and then mount it once again").
+#      So every NTFS-family rw switch goes through umount + a fresh mount
+#      with the right driver (`mount -t ntfs3` / `mount -t ntfs-3g`), the
+#      only thing that actually makes the volume writable.  No write to the
+#      volume is performed to determine writability.
+#   4. A fresh rw mount of an *unclean* NTFS volume (Windows fast startup /
+#      hibernation) is refused — by ntfs3 unless `force` is given, by ntfs-3g
+#      unless `remove_hiberfile` is given.  This helper applies neither on its
+#      own; it adds the driver-appropriate override only when called with
+#      --force.  Without --force such a volume yields exit 4 so the caller can
+#      ask the user for consent before overriding (it can corrupt pending
+#      Windows writes / discard a hibernated session).
+#   5. ntfs-3g (fuseblk) cannot rw-mount a *fast-startup* volume even with
+#      remove_hiberfile (the volume stays marked unclean), which is the common
+#      Windows 11 case.  So with --force, if the ntfs-3g rw mount is refused,
+#      this helper falls back to the in-kernel ntfs3 driver with `force` — the
+#      only thing that mounts such a volume read-write.  It runs only under
+#      --force (the user consented) and discards the saved Windows session.
+#
+# This means the helper never writes to the volume to determine writability
+# (an earlier write-probe approach was dropped); the fresh-mount result is
+# the signal.
+#
+# Exit codes:
+#   0  success (rw confirmed by a real fresh mount, not just a VFS flag)
+#   1  wrong number of arguments / invalid mode
+#   2  remount failed
+#   3  mountpoint is busy
+#   4  rw refused: NTFS-family volume is unclean (Windows fast startup /
+#      hibernation) and --force was not given — caller may retry with --force
+#      (ntfs3: force; ntfs-3g: remove_hiberfile, else kernel-ntfs3 force)
+
+usage() {
+    echo "Usage: avrunner-ntfs-remount <rw|ro> [--force] <mountpoint>" >&2
+    exit 1
+}
+
+if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
+    usage
+fi
+
+MODE="$1"
+shift
+
+FORCE=""
+if [ "$1" = "--force" ]; then
+    FORCE="yes"
+    shift
+fi
+
+MOUNTPOINT="$1"
+
+if [ -z "$MOUNTPOINT" ]; then
+    usage
+fi
+
+case "$MODE" in
+    rw) EXPECT_OPT="rw" ;;
+    ro) EXPECT_OPT="ro" ;;
+    *)
+        echo "avrunner-ntfs-remount: invalid mode '$MODE' (expected rw or ro)" >&2
+        exit 1
+        ;;
+esac
+
+# Validate that mountpoint is actually mounted and under an
+# avrunner-managed mount root (security: don't allow arbitrary remounts).
+# Match the two locations MountManager::runtimePrefix() can produce.
+if ! findmnt -n "$MOUNTPOINT" >/dev/null 2>&1; then
+    echo "avrunner-ntfs-remount: '$MOUNTPOINT' is not a mount point" >&2
+    exit 1
+fi
+
+case "$MOUNTPOINT" in
+    /run/avrunner/*)
+        ;;
+    /tmp/avrunner-*)
+        ;;
+    *)
+        echo "avrunner-ntfs-remount: refusing to remount '$MOUNTPOINT' (not an avrunner mount)" >&2
+        exit 1
+        ;;
+esac
+
+# Helper: check if the expected option is active.
+check_opts() {
+    ACTUAL_OPTS=$(findmnt -n -o OPTIONS "$MOUNTPOINT" 2>/dev/null)
+    case ",$ACTUAL_OPTS," in
+        *,${EXPECT_OPT},*) return 0 ;;
+    esac
+    return 1
+}
+
+# The whole NTFS family — kernel ntfs3/ntfs AND ntfs-3g (which findmnt
+# reports as "fuseblk") — cannot be switched to rw by a remount:
+#   * ntfs3 flips the VFS rw flag on remount without re-checking the volume,
+#     so findmnt shows "rw" while the driver stays read-only;
+#   * ntfs-3g/FUSE does not implement remount at all — `mount -o remount,rw`
+#     marks the mount "rw" in /proc/mounts but writes still fail (Ubuntu bug
+#     #186117: "You have to umount volume and then mount it once again").
+# Either way the only reliable rw switch is umount + a fresh mount.
+is_ntfs_family() {
+    case "$ORIG_FSTYPE" in
+        ntfs|ntfs3|fuseblk) return 0 ;;
+        *)                  return 1 ;;
+    esac
+}
+
+# Kernel NTFS (ntfs3/ntfs) is additionally the one with dirty-bit/force
+# semantics: an rw mount of a dirty volume is refused unless `force` is
+# given.  ntfs-3g uses a different mechanism (remove_hiberfile) and is not
+# treated as forceable here.  ORIG_FSTYPE is captured just below.
+is_kernel_ntfs() {
+    case "$ORIG_FSTYPE" in
+        ntfs|ntfs3) return 0 ;;
+        *)          return 1 ;;
+    esac
+}
+
+# Report an rw failure with the right exit code: 4 when an NTFS-family volume
+# refused read-write because it is unclean (Windows fast startup /
+# hibernation) and could be forced — so the caller can ask the user for
+# consent and retry with --force (ntfs3: force; ntfs-3g: remove_hiberfile).
+# Otherwise 2 (generic failure).
+report_rw_failure() {
+    if [ "$MODE" = "rw" ] && is_ntfs_family && [ "$FORCE" != "yes" ]; then
+        echo "avrunner-ntfs-remount: $MOUNTPOINT refused read-write; the NTFS" \
+             "volume is unclean (Windows fast startup / hibernation)." \
+             "Retry with --force to override." >&2
+        exit 4
+    fi
+    exit 2
+}
+
+# Capture source device and current fstype *now* — both are needed
+# for the umount+mount fallback path below, and both vanish once
+# umount runs.
+SOURCE=$(findmnt -n -o SOURCE "$MOUNTPOINT" 2>/dev/null)
+ORIG_FSTYPE=$(findmnt -n -o FSTYPE "$MOUNTPOINT" 2>/dev/null)
+
+# Scratch file for capturing mount/umount stderr.  Defined once here so both
+# the fast-path block and the umount+mount path (which NTFS-family rw
+# switches jump straight to) can use it.
+ERRTMP="/tmp/avrunner-remount-err.$$"
+
+# ── Step 1: Try remount (fast path) ──────────────────────────────────────
+# Skipped for an rw switch of any NTFS-family filesystem (ntfs/ntfs3/ntfs-3g)
+# because remount does not reliably enable writing there (see is_ntfs_family).
+# Those go straight to umount + fresh mount, the only reliable rw switch.
+
+if [ "$MODE" = "rw" ] && is_ntfs_family; then
+    echo "avrunner-ntfs-remount: NTFS-family rw ($ORIG_FSTYPE) — skipping" \
+         "fast remount (unreliable), using umount + fresh mount" >&2
+else
+    if [ "$MODE" = "rw" ]; then
+        REMOUNT_OPTS="remount,rw"
+        [ "$FORCE" = "yes" ] && REMOUNT_OPTS="remount,force,rw"
+    else
+        REMOUNT_OPTS="remount,ro"
+    fi
+
+    /bin/mount -o "$REMOUNT_OPTS" "$MOUNTPOINT" 2>"$ERRTMP"
+    MOUNT_RC=$?
+    MOUNT_ERR=$(cat "$ERRTMP" 2>/dev/null)
+    rm -f "$ERRTMP"
+
+    if [ $MOUNT_RC -ne 0 ]; then
+        case "$MOUNT_ERR" in
+            *busy*)
+                echo "$MOUNT_ERR" >&2
+                exit 3
+                ;;
+        esac
+        echo "avrunner-ntfs-remount: remount failed (rc=$MOUNT_RC): $MOUNT_ERR" >&2
+        # Don't exit — fall through to umount+mount.
+    fi
+
+    # ── Step 2: Verify ───────────────────────────────────────────────────
+    if check_opts; then
+        exit 0
+    fi
+fi
+
+# ── Step 3: umount + mount fallback ──────────────────────────────────────
+# Reached when the fast remount was ineffective, or was skipped for a
+# kernel-NTFS rw switch.  A fresh mount is the only reliable way to switch
+# ntfs3 modes and the only honest test of writability.
+
+echo "avrunner-ntfs-remount: remount ineffective, trying umount+mount" >&2
+
+if [ -z "$SOURCE" ]; then
+    echo "avrunner-ntfs-remount: cannot determine source device" >&2
+    exit 2
+fi
+
+/bin/umount "$MOUNTPOINT" 2>"$ERRTMP"
+UMOUNT_RC=$?
+UMOUNT_ERR=$(cat "$ERRTMP" 2>/dev/null)
+rm -f "$ERRTMP"
+
+if [ $UMOUNT_RC -ne 0 ]; then
+    case "$UMOUNT_ERR" in
+        *busy*)
+            echo "$UMOUNT_ERR" >&2
+            exit 3
+            ;;
+    esac
+    echo "avrunner-ntfs-remount: umount failed: $UMOUNT_ERR" >&2
+    exit 2
+fi
+
+# Build mount options for the target mode.
+# Overriding an unclean NTFS volume (Windows fast startup / hibernation) is
+# added ONLY when --force was explicitly requested — the helper never does it
+# on its own, because it can corrupt pending Windows writes / discard a
+# hibernated session; that decision belongs to the user (the caller asks and
+# retries with --force).  The override differs by driver: kernel ntfs3 uses
+# `force`, ntfs-3g uses `remove_hiberfile` (its `force` is obsolete; `recover`
+# for an unclean journal is already the default).  Non-NTFS filesystems have
+# no such concept.
+if [ "$MODE" = "rw" ]; then
+    case "$ORIG_FSTYPE" in
+        ntfs|ntfs3)
+            if [ "$FORCE" = "yes" ]; then
+                MOUNT_MODE_OPTS="rw,noatime,force"
+            else
+                MOUNT_MODE_OPTS="rw,noatime"
+            fi
+            ;;
+        fuseblk)
+            if [ "$FORCE" = "yes" ]; then
+                MOUNT_MODE_OPTS="rw,noatime,remove_hiberfile"
+            else
+                MOUNT_MODE_OPTS="rw,noatime"
+            fi
+            ;;
+        *)  MOUNT_MODE_OPTS="rw,noatime" ;;
+    esac
+else
+    MOUNT_MODE_OPTS="ro,noatime"
+fi
+
+# FAT/exFAT charset: their on-disk names are UTF-16, but without an
+# explicit option the kernel converts them to its default NLS charset
+# (often iso8859-1/ascii), mangling non-ASCII names (umlauts, etc.) to
+# '?'.  vfat wants utf8=1 (iocharset=utf8 is discouraged for FAT and
+# makes it case-sensitive); exfat uses iocharset=utf8.  NTFS is handled
+# by its own driver and needs nothing here.
+case "$ORIG_FSTYPE" in
+    exfat)          CHARSET_OPT=",iocharset=utf8" ;;
+    vfat|fat|msdos) CHARSET_OPT=",utf8=1" ;;
+    *)              CHARSET_OPT="" ;;
+esac
+
+# Re-mount with the originally-detected filesystem type.  The
+# ntfs/ntfs3 case still falls back from one to the other because
+# 'ntfs' as reported by findmnt may actually be ntfs3 underneath
+# (depending on kernel version and mount helper) — for the kernel
+# NTFS drivers we try ntfs3 first and ntfs as a fallback.  For
+# ntfs-3g (FUSE) the driver name is the binary 'mount.ntfs-3g'
+# called via -t ntfs-3g.  For non-NTFS filesystems we use the
+# detected fstype directly.
+MOUNTED=""
+MOUNT_ERR2=""
+case "$ORIG_FSTYPE" in
+    ntfs|ntfs3)
+        for TRY_FS in ntfs3 ntfs; do
+            if /bin/mount -t "$TRY_FS" -o "$MOUNT_MODE_OPTS" "$SOURCE" "$MOUNTPOINT" 2>"$ERRTMP"; then
+                MOUNTED="yes"
+                break
+            fi
+            MOUNT_ERR2=$(cat "$ERRTMP" 2>/dev/null)
+        done
+        rm -f "$ERRTMP"
+        ;;
+    fuseblk)
+        # ntfs-3g via FUSE — the project's preferred NTFS driver (set via
+        # --driver ntfs-3g).  This is the primary rw path for ntfs-3g mounts:
+        # remount cannot enable writes on FUSE, so the fresh mount here is the
+        # only thing that actually makes the volume writable.  A dirty
+        # (hibernated) volume is refused by ntfs-3g; MOUNT_MODE_OPTS above adds
+        # remove_hiberfile when (and only when) called with --force.
+        if /bin/mount -t ntfs-3g -o "$MOUNT_MODE_OPTS" "$SOURCE" "$MOUNTPOINT" 2>"$ERRTMP"; then
+            MOUNTED="yes"
+        fi
+        MOUNT_ERR2=$(cat "$ERRTMP" 2>/dev/null)
+        rm -f "$ERRTMP"
+
+        # Fast-Startup fallback (only with --force).  A Windows volume left in
+        # hybrid-shutdown state — the common case for Windows 11, where a normal
+        # "shut down" hibernates the kernel session — is refused read-write by
+        # ntfs-3g even with remove_hiberfile: the volume stays marked unclean
+        # ("Metadata kept in Windows cache") and ntfs-3g has no rw override for
+        # that.  Only the in-kernel ntfs3 driver can force past it, via its
+        # `force` mount option (ignore the dirty mark).  This DISCARDS the saved
+        # Windows session, so it runs solely when --force was explicitly given
+        # (the caller has shown the data-loss consent dialog).  It switches the
+        # driver ntfs-3g -> ntfs3 for this mount only; if ntfs3 is unavailable
+        # or the volume is genuinely corrupt, the mount fails and we fall
+        # through to the restore + report path below.
+        if [ "$MOUNTED" != "yes" ] && [ "$FORCE" = "yes" ]; then
+            echo "avrunner-ntfs-remount: ntfs-3g refused rw; falling back to" \
+                 "kernel ntfs3 with force (discards the saved Windows session)" >&2
+            # ntfs3 owns files as root by default and is not world-writable,
+            # unlike ntfs-3g (which exposes 0777).  Without this the invoking
+            # user could not write — the clean step's unprivileged rename would
+            # fail and fall back to pkexec for every file, and Dolphin writes
+            # would be denied.  pkexec exports PKEXEC_UID (the calling user); map
+            # uid=/gid= to it so the mount is writable by that user, matching the
+            # access ntfs-3g would have given.  Falls back to a root-owned mount
+            # if PKEXEC_UID is unset (helper run directly as root).
+            NTFS3_OPTS="rw,noatime,force"
+            if [ -n "$PKEXEC_UID" ] && [ "$PKEXEC_UID" != "0" ]; then
+                NTFS3_GID=$(getent passwd "$PKEXEC_UID" 2>/dev/null | cut -d: -f4)
+                NTFS3_OPTS="$NTFS3_OPTS,uid=$PKEXEC_UID"
+                [ -n "$NTFS3_GID" ] && NTFS3_OPTS="$NTFS3_OPTS,gid=$NTFS3_GID"
+            fi
+            if /bin/mount -t ntfs3 -o "$NTFS3_OPTS" "$SOURCE" "$MOUNTPOINT" 2>"$ERRTMP"; then
+                MOUNTED="yes"
+            fi
+            MOUNT_ERR2=$(cat "$ERRTMP" 2>/dev/null)
+            rm -f "$ERRTMP"
+        fi
+        ;;
+    "")
+        echo "avrunner-ntfs-remount: could not determine original fstype" >&2
+        ;;
+    *)
+        # exfat, vfat, or anything else the kernel handles directly.
+        if /bin/mount -t "$ORIG_FSTYPE" -o "$MOUNT_MODE_OPTS$CHARSET_OPT" "$SOURCE" "$MOUNTPOINT" 2>"$ERRTMP"; then
+            MOUNTED="yes"
+        fi
+        MOUNT_ERR2=$(cat "$ERRTMP" 2>/dev/null)
+        rm -f "$ERRTMP"
+        ;;
+esac
+
+if [ "$MOUNTED" != "yes" ]; then
+    if [ -n "$MOUNT_ERR2" ]; then
+        echo "avrunner-ntfs-remount: mount failed for fstype '$ORIG_FSTYPE': $MOUNT_ERR2" >&2
+    else
+        echo "avrunner-ntfs-remount: mount failed for fstype '$ORIG_FSTYPE'" >&2
+    fi
+    # Try to restore *some* mount so the partition isn't left unmounted.
+    echo "avrunner-ntfs-remount: attempting to restore mount" >&2
+    case "$ORIG_FSTYPE" in
+        ntfs|ntfs3)
+            /bin/mount -t ntfs3 -o "ro,noatime" "$SOURCE" "$MOUNTPOINT" 2>/dev/null \
+                || /bin/mount -t ntfs -o "ro,noatime" "$SOURCE" "$MOUNTPOINT" 2>/dev/null \
+                || true
+            ;;
+        fuseblk)
+            # 'fuseblk' is not a mountable type name — the driver is ntfs-3g.
+            /bin/mount -t ntfs-3g -o "ro,noatime" "$SOURCE" "$MOUNTPOINT" 2>/dev/null \
+                || true
+            ;;
+        "")
+            : # nothing to do
+            ;;
+        *)
+            /bin/mount -t "$ORIG_FSTYPE" -o "ro,noatime$CHARSET_OPT" "$SOURCE" "$MOUNTPOINT" 2>/dev/null \
+                || true
+            ;;
+    esac
+    # A fresh rw mount that fails is, for kernel NTFS without --force, the
+    # expected dirty-volume refusal — report it as exit 4 so the caller can
+    # offer force; otherwise a generic failure (exit 2).
+    report_rw_failure
+fi
+
+# Final verification.
+if check_opts; then
+    exit 0
+fi
+
+# Mounted, but not in the expected mode.  For a kernel-NTFS rw switch this
+# means ntfs3 downgraded a dirty volume to read-only; route it through
+# report_rw_failure (exit 4 → caller can offer force).  For ntfs-3g this is
+# unusual (a failed rw mount normally errors out above), and yields exit 2.
+echo "avrunner-ntfs-remount: umount+mount completed but filesystem is still not $EXPECT_OPT" >&2
+[ -n "$MOUNT_ERR2" ] && echo "avrunner-ntfs-remount: driver said: $MOUNT_ERR2" >&2
+echo "avrunner-ntfs-remount: actual options: $(findmnt -n -o OPTIONS "$MOUNTPOINT")" >&2
+report_rw_failure

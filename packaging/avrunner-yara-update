@@ -1,0 +1,38 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+# avrunner-yara-update — AVRunner "YARA" signature update.
+#
+# Runs `git pull --ff-only` in every git repository directly beneath the
+# pattern root (default /opt/yara-patterns; override with
+# AVRUNNER_YARA_PATTERN_ROOT) — e.g. .../reversinglabs-yara-rules.  Non-git
+# directories and loose rule files are left untouched.  The initial `git
+# clone` of each rule source is done out of band, not here.
+#
+# Exit codes: 0 = all pulls succeeded (or nothing to pull); 1 = at least one
+# pull failed; 3 = pattern root missing.
+set -u
+
+PATTERN_ROOT="${AVRUNNER_YARA_PATTERN_ROOT:-/opt/yara-patterns}"
+
+if [ ! -d "$PATTERN_ROOT" ]; then
+    echo "avrunner-yara-update: pattern root not found: $PATTERN_ROOT" >&2
+    exit 3
+fi
+
+rc=0
+found=0
+for d in "$PATTERN_ROOT"/*/; do
+    [ -d "${d}.git" ] || continue
+    found=1
+    echo "Updating ${d}"
+    if ! git -C "$d" pull --ff-only; then
+        echo "avrunner-yara-update: git pull failed in ${d}" >&2
+        rc=1
+    fi
+done
+
+if [ "$found" -eq 0 ]; then
+    echo "avrunner-yara-update: no git repositories under $PATTERN_ROOT" >&2
+fi
+exit $rc

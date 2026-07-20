@@ -1,0 +1,104 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Build a cleaned, per-release Git repository for source publication.
+#
+# Produces ONE commit per annotated version tag, oldest first, in a linear
+# chain — no development history, no individual commits.  Each commit:
+#   - has the tag's message as its commit message (PGP signature stripped),
+#   - carries the tag's tagger identity and tagger date as both author and
+#     committer, so the synthesised commits are REPRODUCIBLE (identical inputs
+#     -> identical SHAs across runs; the published history stays stable), and
+#   - contains the source tree at that tag with the excluded paths removed.
+# The tags are re-created (lightweight) on the new commits and a 'main' branch
+# points at the newest release.  Lightweight tags in the source repo are
+# ignored (annotated tags only), matching avrunner-make-changelog.
+#
+# Output is a single self-contained git bundle (all refs), ready to publish:
+#   git clone --mirror avrunner-source.bundle pub.git
+#   git -C pub.git push --mirror "$PUBLIC_URL"
+#
+# Usage: avrunner-export-repo <output.bundle>
+set -eu
+
+OUT="${1:?usage: avrunner-export-repo <output.bundle>}"
+# Resolve OUT to an absolute path (we hand it to git running with --git-dir).
+OUT_DIR=$(dirname -- "$OUT"); OUT_BASE=$(basename -- "$OUT")
+OUT=$(CDPATH= cd -- "$OUT_DIR" && pwd)/$OUT_BASE
+
+# ---------------------------------------------------------------------------
+# Paths stripped from EVERY exported tree (space-separated git pathspecs).
+# Easy to extend once the doc/ contents are reviewed.
+EXCLUDE="doc .gitlab-ci.yml CLAUDE.md"
+# ---------------------------------------------------------------------------
+
+# Annotated version tags, oldest first.  A version-aware sort gives the correct
+# release order (0.9.0 before 0.10.0); lightweight tags are skipped.
+tags=$(git for-each-ref --sort=version:refname \
+         --format='%(objecttype) %(refname:short)' refs/tags \
+       | awk '$1 == "tag" { print $2 }')
+
+if [ -z "$tags" ]; then
+    echo "avrunner-export-repo: no annotated tags -> nothing to export" >&2
+    exit 0
+fi
+
+# Scratch: a temp index for tree surgery, and a bare export repo that shares
+# this repo's object store (so it can see the commits we synthesise here).
+tmp_index=$(mktemp)
+export_dir=$(mktemp -d)
+trap 'rm -f "$tmp_index"; rm -rf "$export_dir"' EXIT INT TERM
+
+work_objects=$(cd -- "$(git rev-parse --git-dir)/objects" && pwd)
+git init --bare -q "$export_dir"
+printf '%s\n' "$work_objects" > "$export_dir/objects/info/alternates"
+
+prev=""
+for tag in $tags; do
+    # 1. Cleaned tree: load the tag's tree into a scratch index, drop excludes.
+    GIT_INDEX_FILE="$tmp_index" git read-tree "${tag}^{tree}"
+    # shellcheck disable=SC2086  # word-splitting EXCLUDE into pathspecs is intended
+    GIT_INDEX_FILE="$tmp_index" git rm --cached -r -q -f --ignore-unmatch $EXCLUDE
+    tree=$(GIT_INDEX_FILE="$tmp_index" git write-tree)
+
+    # 2. Commit message = annotated tag message, signature removed.
+    msg=$(git tag -l --format='%(contents)' "$tag" | sed -e '/^-----BEGIN PGP/,$d')
+    [ -n "$(printf '%s' "$msg" | tr -d '[:space:]')" ] || msg="Release ${tag#v}"
+
+    # 3. Reproducible identity/date from the tag's tagger.
+    name=$(git for-each-ref --format='%(taggername)'         "refs/tags/${tag}")
+    mail=$(git for-each-ref --format='%(taggeremail)'        "refs/tags/${tag}")
+    date=$(git for-each-ref --format='%(taggerdate:iso-strict)' "refs/tags/${tag}")
+    mail=${mail#<}; mail=${mail%>}
+    [ -n "$name" ] || name="Desinfec't"
+    [ -n "$mail" ] || mail="desinfect@ct.de"
+    [ -n "$date" ] || date=$(git for-each-ref --format='%(creatordate:iso-strict)' "refs/tags/${tag}")
+
+    # 4. Synthesise the commit (author == committer == tagger, fixed date).
+    if [ -n "$prev" ]; then
+        commit=$(printf '%s\n' "$msg" | env \
+            GIT_AUTHOR_NAME="$name"  GIT_AUTHOR_EMAIL="$mail"  GIT_AUTHOR_DATE="$date" \
+            GIT_COMMITTER_NAME="$name" GIT_COMMITTER_EMAIL="$mail" GIT_COMMITTER_DATE="$date" \
+            git commit-tree "$tree" -p "$prev")
+    else
+        commit=$(printf '%s\n' "$msg" | env \
+            GIT_AUTHOR_NAME="$name"  GIT_AUTHOR_EMAIL="$mail"  GIT_AUTHOR_DATE="$date" \
+            GIT_COMMITTER_NAME="$name" GIT_COMMITTER_EMAIL="$mail" GIT_COMMITTER_DATE="$date" \
+            git commit-tree "$tree")
+    fi
+
+    # 5. Re-create the tag (lightweight) under its proper name in the export repo.
+    git --git-dir="$export_dir" update-ref "refs/tags/${tag}" "$commit"
+    prev="$commit"
+done
+
+# Default branch -> newest release.
+git --git-dir="$export_dir" update-ref refs/heads/main "$prev"
+git --git-dir="$export_dir" symbolic-ref HEAD refs/heads/main
+
+# Self-contained bundle of all refs (objects are packed in even though they
+# live in the alternate store).
+rm -f "$OUT"
+git --git-dir="$export_dir" bundle create "$OUT" --all >&2
+
+echo "avrunner-export-repo: wrote $OUT" >&2

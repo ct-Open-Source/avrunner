@@ -1,0 +1,306 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# avrunner-fsanalyze-parallel — parallelisierter Drop-in-Ersatz für
+# /opt/f-secure/atlant/atlant/bin/fsanalyze.
+#
+# Hintergrund:
+#   WithSecure ATLANT's fsanalyze füttert seine Scan-Engine im
+#   Single-Thread-Modus, was auf modernen Multi-Core-Systemen die
+#   Scan-Zeit signifikant verlängert.  Dieser Wrapper verteilt die
+#   Arbeit auf N parallele fsanalyze-Prozesse und führt ihre Ausgaben
+#   wieder zum Originalformat zusammen, sodass avrunner's Output-Parser
+#   ihn unverändert konsumieren kann.
+#
+# Verhalten:
+#   - Optionen (--foo=bar) werden 1:1 an die echten fsanalyze
+#     durchgereicht.
+#   - Pfad-Argumente (alles, was nicht mit -- beginnt):
+#       * eine einzelne Datei → 1:1 Durchreichung an echtes fsanalyze.
+#       * ein oder mehrere Verzeichnisse → rekursive Auflistung,
+#         gemischt, auf N parallele Worker verteilt.
+#   - Output wird so zusammengeführt, dass das Format dem Original
+#     entspricht:
+#       1. Detection-Zeilen (ungeordnet, aber alle vorhanden)
+#       2. "Engine versions: ..." (von einem Worker übernommen)
+#       3. "<n> files scanned" (Summe aller Worker)
+#       4. "<n> files infected" (Summe aller Worker)
+#       5. ggf. weitere "<n> files <wort>"-Zeilen (Summe aller Worker)
+#   - Exit-Code: höchster Code aller Worker (Konvention: 3 schlägt 0).
+#   - Stderr wird gesammelt und am Ende ausgegeben.
+#
+# Konfiguration via Environment:
+#   FSANALYZE_REAL     Pfad zum echten Binary
+#                      (Default: /opt/f-secure/atlant/atlant/bin/fsanalyze).
+#   FSANALYZE_PARALLEL Anzahl paralleler Worker.  Default: min(nproc,
+#                      MemAvailable / FSANALYZE_MEM_BUDGET_MB), mind. 1.
+#                      Setzen überschreibt die RAM-Deckelung komplett.
+#   FSANALYZE_MEM_BUDGET_MB  RAM-Budget pro Worker in MB für die Deckelung
+#                      des Defaults (Default: 2048).  Ein einzelner Worker
+#                      kann an einer pathologischen Datei (z. B. komprimiertes
+#                      Archiv) auf mehrere GB anschwellen; auf Maschinen mit
+#                      vielen Kernen und wenig RAM (typisch c't-Desinfect-
+#                      Live) führte nproc-Default sonst zu OOM-Kills.
+#   FSANALYZE_BUNDLE   Dateien pro xargs-Bündel (Default: 50).
+
+set -u
+
+# Raise the open-file soft limit to the hard limit.  fsanalyze reports
+# "failed to process … (Too many open files)" — EMFILE in the worker
+# process — when the default soft cap (often 1024) is exhausted during a
+# large parallel scan.  rlimits are inherited, so doing it here lifts the
+# cap for every fsanalyze worker we spawn (xargs → bash → fsanalyze), which
+# is where it actually bites.  Soft can be raised up to the inherited hard
+# limit without privilege; if hard is itself low, that is an environment
+# (image) concern, not something we can fix here.
+if _hard_nofile="$(ulimit -Hn 2>/dev/null)"; then
+    ulimit -Sn "$_hard_nofile" 2>/dev/null || true
+fi
+echo "avrunner-fsanalyze-parallel: open-file limit soft=$(ulimit -Sn) hard=$(ulimit -Hn)" >&2
+
+FSANALYZE_REAL="${FSANALYZE_REAL:-/opt/f-secure/atlant/atlant/bin/fsanalyze}"
+
+# Number of parallel fsanalyze workers.  Each worker drives one Atlant
+# "analyzer" process, and a single worker can balloon to several GB on a
+# pathological (e.g. highly-compressed archive) file.  Defaulting to nproc
+# on a high-core / low-RAM machine — 32 vCPUs but ~16 GB on the c't
+# Desinfect live system that triggered this — spawned 32 concurrent
+# analyzers and OOM-killed the box.  So cap the default by *available*
+# RAM: at most one worker per FSANALYZE_MEM_BUDGET_MB of MemAvailable,
+# never more than nproc, at least 1.  FSANALYZE_PARALLEL overrides the
+# whole calculation.
+CPUS="$(nproc 2>/dev/null || echo 4)"
+MEM_BUDGET_MB="${FSANALYZE_MEM_BUDGET_MB:-2048}"
+
+if [[ -n "${FSANALYZE_PARALLEL:-}" ]]; then
+    JOBS="$FSANALYZE_PARALLEL"
+    JOBS_REASON="override FSANALYZE_PARALLEL"
+else
+    JOBS="$CPUS"
+    JOBS_REASON="cpus"
+    # MemAvailable already accounts for what the live system itself uses.
+    mem_avail_kb="$(awk '/^MemAvailable:/ {print $2; exit}' /proc/meminfo 2>/dev/null || true)"
+    if [[ "$mem_avail_kb" =~ ^[0-9]+$ && "$MEM_BUDGET_MB" =~ ^[0-9]+$ && "$MEM_BUDGET_MB" -gt 0 ]]; then
+        ram_cap=$(( mem_avail_kb / (MEM_BUDGET_MB * 1024) ))
+        (( ram_cap < 1 )) && ram_cap=1
+        if (( ram_cap < JOBS )); then
+            JOBS="$ram_cap"
+            JOBS_REASON="ram-capped (memAvail=${mem_avail_kb}kB / ${MEM_BUDGET_MB}MB)"
+        fi
+    fi
+fi
+# Safety floor — never zero/negative/non-numeric.
+[[ "$JOBS" =~ ^[0-9]+$ ]] || JOBS=1
+(( JOBS < 1 )) && JOBS=1
+
+echo "avrunner-fsanalyze-parallel: $JOBS worker(s) [$JOBS_REASON, cpus=$CPUS]" >&2
+
+BUNDLE="${FSANALYZE_BUNDLE:-50}"
+
+if [[ ! -x "$FSANALYZE_REAL" ]]; then
+    echo "avrunner-fsanalyze-parallel: $FSANALYZE_REAL nicht ausführbar." >&2
+    echo "  Setze FSANALYZE_REAL=/pfad/zum/echten/fsanalyze." >&2
+    exit 2
+fi
+
+# --- Argumente aufteilen: Optionen vs. Pfade ---------------------------------
+# Konvention bei avrunner's Aufrufmuster: alle Optionen mit '--',
+# alles andere ist ein Pfad.  Wir trennen entsprechend, ohne
+# getopt-Magie.
+
+OPTS=()
+PATHS=()
+for arg in "$@"; do
+    if [[ "$arg" == --* ]]; then
+        OPTS+=("$arg")
+    else
+        PATHS+=("$arg")
+    fi
+done
+
+if [[ ${#PATHS[@]} -eq 0 ]]; then
+    # Keine Pfade → wie das Original verhalten (stdin-Modus o.ä.).
+    exec "$FSANALYZE_REAL" "${OPTS[@]}"
+fi
+
+# --- Sonderfall: alle Pfade sind Dateien (keine Verzeichnisse) ---------------
+# Dann lohnt sich Parallelisierung nicht.  Auch wenn es nur eine
+# einzelne Datei ist, läuft das schneller direkt durch.
+
+ANY_DIR=0
+for p in "${PATHS[@]}"; do
+    if [[ -d "$p" ]]; then
+        ANY_DIR=1
+        break
+    fi
+done
+
+if [[ $ANY_DIR -eq 0 ]]; then
+    exec "$FSANALYZE_REAL" "${OPTS[@]}" "${PATHS[@]}"
+fi
+
+# --- Arbeitsverzeichnis für Worker-Outputs -----------------------------------
+
+WORKDIR="$(mktemp -d -t avrunner-fsapar.XXXXXX)"
+trap 'rm -rf "$WORKDIR"' EXIT
+
+FILELIST="$WORKDIR/files.lst"
+
+# --- Dateiliste aufbauen -----------------------------------------------------
+# Wir listen alle regulären Dateien unter den übergebenen Pfaden auf.
+# Einzelne Datei-Argumente werden mit aufgenommen.
+# -xdev: nicht über Mount-Grenzen, um Überraschungen mit NFS/Pseudo-FS
+#        zu vermeiden.
+# shuf -z: mischt die Pfade, damit Verzeichnis-Klumpen aufgebrochen
+#          werden und die Worker statistisch gleichmäßig Last bekommen.
+
+{
+    for p in "${PATHS[@]}"; do
+        if [[ -d "$p" ]]; then
+            find "$p" -xdev -type f -print0
+        elif [[ -e "$p" ]]; then
+            printf '%s\0' "$p"
+        fi
+        # Nicht existierende Pfade ignorieren wir hier still — das
+        # echte fsanalyze würde sie melden, aber sie tauchen ja gar
+        # nicht als Worker-Argument auf.
+    done
+} | shuf -z > "$FILELIST"
+
+FILE_COUNT=$(tr -cd '\0' < "$FILELIST" | wc -c)
+
+if [[ "$FILE_COUNT" -eq 0 ]]; then
+    # Nichts zu scannen — wie würde das Original reagieren? Vermutlich
+    # ein leerer Lauf mit "0 files scanned".  Wir bauen das nach.
+    "$FSANALYZE_REAL" "${OPTS[@]}" --version 2>/dev/null | \
+        grep -E '^Engine versions:' || true
+    echo "0 files scanned"
+    echo "0 files infected"
+    exit 0
+fi
+
+# --- Worker-Aufrufe in jeweils eigenen Output-Dateien ------------------------
+# Jeder xargs-Subprozess schreibt stdout und stderr in workerspezifische
+# Dateien, damit nichts ineinander verschränkt.  Wir nutzen $$ vom
+# sh-Wrapper, das pro Worker unterschiedlich ist.
+
+# WORKDIR muss im Subshell-Kontext bekannt sein → exportieren.
+export FSANALYZE_REAL WORKDIR
+# OPTS als nullterminierten String übergeben, damit Worte mit
+# Sonderzeichen sauber rekonstruiert werden können.
+OPTS_FILE="$WORKDIR/opts"
+printf '%s\0' "${OPTS[@]}" > "$OPTS_FILE"
+export OPTS_FILE
+
+# xargs ruft pro Bündel eine bash-Subshell auf, die fsanalyze startet.
+# Die Bündel-Pfade kommen über "$@" rein.
+xargs -0 -n"$BUNDLE" -P"$JOBS" -a "$FILELIST" bash -c '
+    # Optionen aus Datei lesen (nullterminiert).
+    OPTS_ARR=()
+    while IFS= read -r -d "" opt; do OPTS_ARR+=("$opt"); done < "$OPTS_FILE"
+
+    out="$WORKDIR/out.$$"
+    err="$WORKDIR/err.$$"
+    rc_file="$WORKDIR/rc.$$"
+
+    "$FSANALYZE_REAL" "${OPTS_ARR[@]}" "$@" >>"$out" 2>>"$err"
+    echo $? >> "$rc_file"
+' _ || true
+# || true: xargs liefert != 0, wenn ein Kind != 0 liefert.  Bei
+# Funden ist das erwartet.  Wir werten die rc-Dateien später selbst
+# aus.
+
+# --- Aggregation -------------------------------------------------------------
+# Ablauf:
+#   1. Alle Detection-Zeilen aus allen Worker-stdouts sammeln und
+#      ausgeben.
+#   2. Erste gefundene "Engine versions:"-Zeile ausgeben.
+#   3. Alle "<n> files <wort>"-Zeilen über alle Worker hinweg pro
+#      <wort> aufsummieren und in der ursprünglichen Reihenfolge
+#      ausgeben.
+
+# Alle Worker-Outputs zusammenführen in eine Datei zur Auswertung.
+ALL_OUT="$WORKDIR/all_stdout"
+cat "$WORKDIR"/out.* > "$ALL_OUT" 2>/dev/null || true
+
+# 1. Detection-Zeilen: alles, was nicht "Engine versions:" oder
+#    "<zahl> files <wort>" ist, geben wir 1:1 durch.
+grep -vE '^(Engine versions:|[0-9]+ files [a-zA-Z]+)' "$ALL_OUT" || true
+
+# 2. Engine versions: erste Vorkommen.
+grep -m1 '^Engine versions:' "$ALL_OUT" || true
+
+# 3. Statistik-Zeilen summieren.  Wir nehmen die Reihenfolge der
+#    Wörter aus dem ersten Worker-Output, damit die Reihenfolge der
+#    Zusammenfassung nicht von shuf-Zufall abhängt.
+awk '
+    /^[0-9]+ files [a-zA-Z]+$/ {
+        word = $3
+        if (!(word in seen)) {
+            order[++n] = word
+            seen[word] = 1
+        }
+        sum[word] += $1
+    }
+    END {
+        for (i = 1; i <= n; i++) {
+            print sum[order[i]] " files " order[i]
+        }
+    }
+' "$ALL_OUT"
+
+# --- stderr durchreichen -----------------------------------------------------
+cat "$WORKDIR"/err.* >&2 2>/dev/null || true
+
+# --- Exit-Code: höchster Worker-Code -----------------------------------------
+# Konvention bei fsav/fsanalyze: 0 sauber, 3 Funde, andere = Fehler.
+# "Schlimmster" Code = höchster numerischer Wert ist hier eine
+# vernünftige Annäherung, weil Fehlercodes >3 sind und Funde (3)
+# seriös schlimmer sind als sauber (0).
+MAX_RC=0
+for rc_file in "$WORKDIR"/rc.*; do
+    [[ -e "$rc_file" ]] || continue
+    while read -r rc; do
+        [[ "$rc" =~ ^[0-9]+$ ]] || continue
+        if (( rc > MAX_RC )); then
+            MAX_RC=$rc
+        fi
+    done < "$rc_file"
+done
+
+# --- Engine-Service-Tod-Detektion --------------------------------------------
+# Wenn der WithSecure-Backend-Daemon (atlant) während des Scans stirbt
+# — typisch durch OOM-Kill auf RAM-knappen Live-Systemen wie c't
+# Desinfect —, geben einzelne fsanalyze-Worker auf stderr Zeilen
+# der Form
+#     fsanalyze: scanning service is currently unavailable
+# aus.  Die betroffenen Worker beenden danach offenbar mit kleinen
+# Exit-Codes (0 oder 1; nicht mit dem Fehler-Level ≥3, das wir hier
+# eigentlich erwarten würden).  Andere Worker, die vor dem Daemon-Tod
+# noch einen Fund melden konnten, beenden mit 2 (ExitCodeInfected).
+# Das aktuelle "höchster gewinnt"-Modell sieht dann die 2, gibt sie
+# zurück, und avrunner meldet "Scan abgeschlossen — infizierte
+# Dateien gefunden" — obwohl der Scan tatsächlich kaputt ist.
+#
+# Daher: wenn die service-unavailable-Phrase im Worker-stderr
+# auftaucht UND der aggregierte Exit-Code noch im "alles in Ordnung
+# oder nur Funde"-Bereich liegt, zwingen wir einen klar erkennbaren
+# Fehlercode.  99 ist ein synthetischer Wrapper-Wert, der nicht mit
+# fsanalyze-Codes kollidiert und im Profil als != ExitCodeInfected
+# zuverlässig als Verdict::Failed klassifiziert wird.
+#
+# Wenn fsanalyze in einer späteren Version diesen Zustand selbst mit
+# einem stabilen, dokumentierten Exit-Code signalisiert, wird diese
+# Heuristik überflüssig — sie ist eine pragmatische Lückenfüllung,
+# kein Dauerzustand.
+if grep -qiE 'scanning[[:space:]]+service[[:space:]]+is[[:space:]]+currently[[:space:]]+unavailable' \
+        "$WORKDIR"/err.* 2>/dev/null; then
+    if (( MAX_RC < 3 )); then
+        echo "avrunner-fsanalyze-parallel: detected scanning service" \
+             "outage during scan — forcing failure exit (was: $MAX_RC)" >&2
+        MAX_RC=99
+    fi
+fi
+
+exit "$MAX_RC"

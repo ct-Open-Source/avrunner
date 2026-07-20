@@ -1,0 +1,71 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+export LC_ALL=C
+# avrunner-partition-umount — privileged partition unmount helper
+#
+# Called by avrunner via pkexec to unmount a plain (non-BitLocker)
+# partition that was mounted under /run/avrunner/<instance>/ (preferred)
+# or /tmp/avrunner-<instance>/ (fallback when /run/avrunner is not
+# available, e.g. development builds without tmpfiles.d installed).
+#
+# Filesystem-agnostic: handles NTFS (kernel ntfs3 or ntfs-3g FUSE),
+# exFAT and VFAT/FAT32 alike — umount(8) does not care.  BitLocker
+# unmounts go through avrunner-bitlocker-umount (separate helper).
+#
+# Usage:
+#   avrunner-partition-umount <mount-dir>
+#
+# Steps performed as root:
+#   1. umount <mount-dir>
+#   2. rmdir <mount-dir> and its parent (the per-partition temp dir)
+#
+# Exit codes:
+#   0  success (or already unmounted)
+#   1  wrong number of arguments
+#   3  mountpoint is busy
+
+if [ "$#" -ne 1 ]; then
+    echo "Usage: avrunner-partition-umount <mount-dir>" >&2
+    exit 1
+fi
+
+MOUNT_DIR="$1"
+BASE_DIR=$(dirname "$MOUNT_DIR")
+
+# Safety check: never operate outside avrunner-managed mount roots.
+# Match the two locations MountManager::runtimePrefix() can produce.
+case "$MOUNT_DIR" in
+    /run/avrunner/*) ;;
+    /tmp/avrunner-*) ;;
+    *)
+        echo "avrunner-partition-umount: refusing to unmount '$MOUNT_DIR' (not an avrunner mount)" >&2
+        exit 1
+        ;;
+esac
+
+# Check if still mounted.
+if findmnt -n "$MOUNT_DIR" >/dev/null 2>&1; then
+    ERRTMP="/tmp/avrunner-umount-err.$$"
+    if ! /bin/umount "$MOUNT_DIR" 2>"$ERRTMP"; then
+        ERR=$(cat "$ERRTMP" 2>/dev/null)
+        rm -f "$ERRTMP"
+        case "$ERR" in
+            *busy*)
+                echo "$ERR" >&2
+                exit 3
+                ;;
+        esac
+        echo "avrunner-partition-umount: umount failed: $ERR" >&2
+        exit 2
+    fi
+    rm -f "$ERRTMP"
+fi
+
+# Remove per-partition temp directory.
+# Use rmdir (not rm -rf) so we only delete empty directories.
+# After a successful umount the mountpoint should be empty.
+rmdir "$MOUNT_DIR" 2>/dev/null || true
+rmdir "$BASE_DIR" 2>/dev/null || true
+
+exit 0

@@ -1,0 +1,2611 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR AVRunner contributors
+# This file is distributed under the same license as the avrunner package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: avrunner 0.1.0\n"
+")\n"
+"Report-Msgid-Bugs-To: avrunner@example.com\n"
+"POT-Creation-Date: 2026-06-05 18:23+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: src/bitlockerdialog.cpp:76
+msgid "BitLocker – Unlock Encrypted Partition"
+msgstr ""
+
+#: src/bitlockerdialog.cpp:95
+msgid "BitLocker Encryption Detected"
+msgstr ""
+
+#: src/bitlockerdialog.cpp:115
+msgid "Partition:"
+msgstr ""
+
+#: src/bitlockerdialog.cpp:117
+msgid "Size:"
+msgstr ""
+
+#: src/bitlockerdialog.cpp:125
+msgid "Key Protector ID:"
+msgstr ""
+
+#: src/bitlockerdialog.cpp:128
+msgid "Volume ID (fallback):"
+msgstr ""
+
+#: src/bitlockerdialog.cpp:135
+msgid ""
+"This partition is encrypted with BitLocker. Enter the 48-digit recovery key "
+"or the BitLocker password to mount it <b>read-only</b> for virus scanning."
+msgstr ""
+
+#: src/bitlockerdialog.cpp:148
+msgid "Recovery key or BitLocker password"
+msgstr ""
+
+#: src/bitlockerdialog.cpp:155 src/bitlockerdialog.cpp:281
+msgid "Show"
+msgstr ""
+
+#: src/bitlockerdialog.cpp:163
+msgid "Key / Password:"
+msgstr ""
+
+#: src/bitlockerdialog.cpp:189
+msgid "Don't have the key? Retrieve it from your Microsoft account:"
+msgstr ""
+
+#: src/bitlockerdialog.cpp:198
+msgid "Open Microsoft Account Recovery Keys Page"
+msgstr ""
+
+#: src/bitlockerdialog.cpp:213
+msgid "Unlock && Mount"
+msgstr ""
+
+#: src/bitlockerdialog.cpp:219
+msgid "Skip this Partition"
+msgstr ""
+
+#: src/bitlockerdialog.cpp:225
+msgid "Cancel mounting all remaining partitions"
+msgstr ""
+
+#: src/bitlockerdialog.cpp:257
+msgid "Valid 48-digit recovery key"
+msgstr ""
+
+#: src/bitlockerdialog.cpp:263
+msgid "%1/48 digits entered"
+msgstr ""
+
+#: src/bitlockerdialog.cpp:270
+msgid "Password mode"
+msgstr ""
+
+#: src/bitlockerdialog.cpp:281
+msgid "Hide"
+msgstr ""
+
+#: src/cleandialog.cpp:90
+msgid ""
+"This file has %1 hard link in total. All hard links to this file will be "
+"renamed."
+msgid_plural ""
+"This file has %1 hard links in total. All hard links to this file will be "
+"renamed."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/cleandialog.cpp:130 src/consolidatedmodel.cpp:149
+#: src/htmlreportgenerator.cpp:271 src/htmlreportgenerator.cpp:384
+#: src/resultmodel.cpp:132 src/skippedmodel.cpp:146
+msgid "File"
+msgstr ""
+
+#: src/cleandialog.cpp:131 src/consolidatedmodel.cpp:150
+#: src/scanreportformatter.h:105
+msgid "Signatures"
+msgstr ""
+
+#: src/cleandialog.cpp:132 src/consolidatedmodel.cpp:151
+#: src/skippedmodel.cpp:148
+msgid "Scanners"
+msgstr ""
+
+#: src/cleandialog.cpp:133 src/consolidatedmodel.cpp:152
+#: src/htmlreportgenerator.cpp:273 src/htmlreportgenerator.cpp:387
+#: src/partitionselectdialog.cpp:119 src/resultmodel.cpp:135
+#: src/skippedmodel.cpp:149
+msgid "Size"
+msgstr ""
+
+#: src/cleandialog.cpp:134
+msgid "Links"
+msgstr ""
+
+#: src/cleandialog.cpp:164
+msgid "Clean Infected Files"
+msgstr ""
+
+#: src/cleandialog.cpp:207
+msgid ""
+"<b>Select files to rename.</b>  The suffix \"_desinfected\" will be appended "
+"to the filename. Hard links to the same file are renamed as well."
+msgstr ""
+
+#: src/cleandialog.cpp:216
+msgid "Filter:"
+msgstr ""
+
+#: src/cleandialog.cpp:218
+msgid "Type to filter by filename…"
+msgstr ""
+
+#: src/cleandialog.cpp:272
+msgid "Select All"
+msgstr ""
+
+#: src/cleandialog.cpp:273
+msgid "Select None"
+msgstr ""
+
+#: src/cleandialog.cpp:281
+msgid "Quarantine Archive"
+msgstr ""
+
+#: src/cleandialog.cpp:283
+msgid ""
+"Archive selected files in a password-protected ZIP (not yet implemented)"
+msgstr ""
+
+#: src/cleandialog.cpp:288
+msgid "Rename Selected"
+msgstr ""
+
+#: src/cleandialog.cpp:293 src/filterhelpdialog.h:82
+msgid "Close"
+msgstr ""
+
+#: src/cleandialog.cpp:304 src/cleandialog.cpp:370
+msgid "%1 files found."
+msgstr ""
+
+#: src/cleandialog.cpp:367
+msgid "%1 files found. %2 files have hard links."
+msgstr ""
+
+#: src/cleandialog.cpp:507 src/cleandialog.cpp:658
+msgid "(Could not determine which processes are using it.)"
+msgstr ""
+
+#: src/cleandialog.cpp:508 src/cleandialog.cpp:659
+msgid ""
+"Processes using this partition:\n"
+"%1"
+msgstr ""
+
+#: src/cleandialog.cpp:501
+msgid ""
+"The partition %1 cannot be remounted because files or directories on it are "
+"still in use.\n"
+"\n"
+"Please close all programs and terminal windows that are accessing this "
+"partition, then try again.\n"
+"\n"
+"%2"
+msgstr ""
+
+#: src/cleandialog.cpp:509
+msgid "Partition Busy"
+msgstr ""
+
+#: src/cleandialog.cpp:510 src/cleandialog.cpp:661 src/mainwindow.cpp:923
+msgid "Retry"
+msgstr ""
+
+#: src/cleandialog.cpp:541 src/cleandialog.cpp:565 src/cleandialog.cpp:579
+msgid "Cannot Remount Read-Write"
+msgstr ""
+
+#: src/cleandialog.cpp:542
+msgid ""
+"The partition %1 is mounted via FUSE (ntfs-3g) and could not be remounted "
+"read-write.\n"
+"\n"
+"This typically happens when Windows was not shut down cleanly (e.g. fast "
+"startup / hibernation is enabled).\n"
+"\n"
+"Please:\n"
+"1. Restart Windows normally\n"
+"2. Shut it down completely (not hibernate)\n"
+"3. Return to this application\n"
+"\n"
+"Alternatively, the force option is available with the ntfs3 kernel driver.  "
+"To switch, set NtfsDriver=ntfs3 in the [General] section of ~/.config/"
+"avrunnerrc and restart avrunner."
+msgstr ""
+
+#: src/cleandialog.cpp:566
+msgid ""
+"The partition %1 (filesystem: %2) could not be remounted read-write.\n"
+"\n"
+"FAT-family filesystems normally remount cleanly — if this step fails, the "
+"partition is likely damaged or the device is failing.  Check the system "
+"journal for kernel errors about this device before retrying."
+msgstr ""
+
+#: src/cleandialog.cpp:580
+msgid ""
+"The partition %1 (filesystem: %2) could not be remounted read-write.\n"
+"\n"
+"Force remount is not supported for this filesystem type."
+msgstr ""
+
+#: src/cleandialog.cpp:589
+msgid ""
+"The partition %1 could not be remounted read-write.\n"
+"\n"
+"This typically happens when Windows was not shut down cleanly (e.g. fast "
+"startup / hibernation is enabled).\n"
+"\n"
+"You can force the remount, but this risks data loss if Windows has pending "
+"writes. It is safer to:\n"
+"1. Restart Windows normally\n"
+"2. Shut it down completely (not hibernate)\n"
+"3. Return to this application\n"
+"\n"
+"Force remount anyway?"
+msgstr ""
+
+#: src/cleandialog.cpp:598
+msgid "Dirty Filesystem"
+msgstr ""
+
+#: src/cleandialog.cpp:599
+msgid "Force Remount"
+msgstr ""
+
+#: src/cleandialog.cpp:619
+msgid "Remount Failed"
+msgstr ""
+
+#: src/cleandialog.cpp:620
+msgid ""
+"Could not remount %1 read-write even with force.\n"
+"\n"
+"%2"
+msgstr ""
+
+#: src/cleandialog.cpp:652
+msgid ""
+"The partition %1 cannot be remounted read-only because files or directories "
+"are still in use.\n"
+"\n"
+"Please close all programs accessing this partition, then click Retry.\n"
+"\n"
+"%2"
+msgstr ""
+
+#: src/cleandialog.cpp:660
+msgid "Cannot Restore Read-Only"
+msgstr ""
+
+#: src/cleandialog.cpp:662
+msgid "Ignore"
+msgstr ""
+
+#: src/cleandialog.cpp:718
+msgid "Nothing Selected"
+msgstr ""
+
+#: src/cleandialog.cpp:719
+msgid "No files are selected for renaming."
+msgstr ""
+
+#: src/cleandialog.cpp:725
+msgid ""
+"Rename %1 selected files by appending \"_desinfected\"?\n"
+"\n"
+"Hardlinks to the same files will be renamed as well."
+msgstr ""
+
+#: src/cleandialog.cpp:728
+msgid "Confirm Rename"
+msgstr ""
+
+#: src/cleandialog.cpp:729
+msgid "Rename"
+msgstr ""
+
+#: src/cleandialog.cpp:739
+msgid "Remount failed. Rename aborted."
+msgstr ""
+
+#: src/cleandialog.cpp:793
+msgid "%1 files renamed successfully."
+msgstr ""
+
+#: src/cleandialog.cpp:795
+msgid "%1 files renamed, %2 failed."
+msgstr ""
+
+#: src/cleandialog.cpp:797
+msgid "Last error: %1"
+msgstr ""
+
+#: src/consolidatedmodel.cpp:75 src/resultmodel.cpp:70
+msgid "calculating…"
+msgstr ""
+
+#: src/consolidatedmodel.cpp:77 src/resultmodel.cpp:72
+msgid "n/a"
+msgstr ""
+
+#: src/consolidatedmodel.cpp:86 src/resultmodel.cpp:81 src/skippedmodel.cpp:79
+msgid ""
+"%1\n"
+"\n"
+"Double-click: show in file manager — Right-click for more"
+msgstr ""
+
+#: src/consolidatedmodel.cpp:102 src/resultmodel.cpp:89
+msgid "SHA-256 is being calculated…"
+msgstr ""
+
+#: src/consolidatedmodel.cpp:104 src/resultmodel.cpp:91
+msgid "SHA-256 could not be calculated (file not readable)"
+msgstr ""
+
+#: src/consolidatedmodel.cpp:105 src/resultmodel.cpp:92 src/skippedmodel.cpp:95
+msgid ""
+"SHA-256: %1\n"
+"\n"
+"Double-click: look up on VirusTotal — Right-click for more"
+msgstr ""
+
+#: src/consolidatedmodel.cpp:153 src/resultmodel.cpp:136
+msgid "SHA-256"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:226 src/resultwidget.cpp:106
+msgid "Filter by file path or signature…"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:247
+msgid "Welcome to AVRunner"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:253
+msgid ""
+"Scan Windows drives for malware using one or more antivirus scanners. The "
+"following actions are available for this:"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:286
+msgid "Mount Drives"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:287
+msgid ""
+"Click <i>Mount Drives</i> to make Windows partitions accessible. BitLocker-"
+"encrypted volumes require a password or recovery key."
+msgstr ""
+
+#: src/consolidatedwidget.cpp:291
+msgid "Update & Scan"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:292
+msgid ""
+"Use <i>Update signatures</i> to download the latest virus definitions, then "
+"start the scan with <i>Scan All</i>. Scanners run in parallel by default."
+msgstr ""
+
+#: src/consolidatedwidget.cpp:296 src/workflowstepper.cpp:103
+msgid "Save & Clean"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:297
+msgid ""
+"Review the findings in this tab. Use <i>Report</i> to export an HTML report, "
+"and <i>Clean</i> to rename infected files so they cannot be executed."
+msgstr ""
+
+#: src/consolidatedwidget.cpp:304
+msgid ""
+"The toolbar buttons above follow this order from left to right. The progress "
+"indicator below the toolbar shows your current step."
+msgstr ""
+
+#: src/consolidatedwidget.cpp:418 src/resultwidget.cpp:155
+#: src/skippedwidget.cpp:151
+msgid "Show in File Manager"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:423 src/resultwidget.cpp:160
+#: src/skippedwidget.cpp:156
+msgid "Copy file path"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:432 src/resultwidget.cpp:168
+#: src/skippedwidget.cpp:166
+msgid "Open on VirusTotal"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:438 src/resultwidget.cpp:174
+#: src/skippedwidget.cpp:172
+msgid "Copy hash"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:446 src/resultwidget.cpp:183
+msgid "Copy signature"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:745
+msgid "Export"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:746
+msgid "No findings to export."
+msgstr ""
+
+#: src/consolidatedwidget.cpp:775
+msgid "Save Report"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:777
+msgid "HTML files (*.html);;JSON files (*.json);;All files (*)"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:798 src/consolidatedwidget.cpp:841
+msgid "Export Error"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:799 src/consolidatedwidget.cpp:842
+msgid ""
+"Could not open file for writing:\n"
+"%1"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:907
+msgid ""
+"Scan results with findings have not been exported yet.\n"
+"\n"
+"Do you want to export the consolidated findings as HTML before clearing?"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:910 src/mainwindow.cpp:2415
+msgid "Unexported Scan Results"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:911 src/mainwindow.cpp:2416
+msgid "Export Now"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:912
+msgid "Clear Without Exporting"
+msgstr ""
+
+#: src/filecountjob.cpp:41
+msgid "Scan scope"
+msgstr ""
+
+#: src/filecountjob.cpp:42
+msgid "Filtered scan scope"
+msgstr ""
+
+#: src/filecountjob.cpp:43
+msgid "File count"
+msgstr ""
+
+#: src/filecountjob.cpp:75 src/filecountjob.cpp:123 src/filecountjob.cpp:351
+#: src/scanreportformatter.h:148 src/scanreportformatter.h:152
+#: src/scanreportformatter.h:156 src/scanreportformatter.h:161
+#: src/scanreportformatter.h:171
+msgid "%1 files"
+msgstr ""
+
+#: src/filecountjob.cpp:126 src/filecountjob.cpp:357
+#: src/scanreportformatter.h:164
+msgid " (incl. %1 Alternate Data Streams)"
+msgstr ""
+
+#: src/filecountjob.cpp:190
+msgid "Building file list for diagnostics…"
+msgstr ""
+
+#: src/filecountjob.cpp:192
+msgid "Building file list for diagnostics"
+msgstr ""
+
+#: src/filecountjob.cpp:194
+msgid "Counting files…"
+msgstr ""
+
+#: src/filecountjob.cpp:196
+msgid "Counting files"
+msgstr ""
+
+#: src/filecountjob.cpp:329
+msgid "Counting files: %1 (%2 %)"
+msgstr ""
+
+#: src/filecountjob.cpp:333
+msgid "Counting files: %1"
+msgstr ""
+
+#: src/filecountmonitor.cpp:41
+msgid "Helper binary '%1' not found."
+msgstr ""
+
+#: src/filecountmonitor.cpp:124
+msgid "File monitor exited with code %1 (missing CAP_SYS_ADMIN?)"
+msgstr ""
+
+#: src/filecountmonitor.cpp:135
+msgid "Failed to start file monitor: %1"
+msgstr ""
+
+#: src/filterhelpdialog.h:30
+msgid "Filter Syntax Help"
+msgstr ""
+
+#: src/filterhelpdialog.h:75
+msgid ""
+"Help file not found.\n"
+"\n"
+"Expected at:\n"
+"  %1\n"
+"or:\n"
+"  %2"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:108
+msgid "Proxy binary not found"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:129
+msgid "Failed to create mount point"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:143
+msgid "Failed to create progress pipe"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:173
+msgid "Preparing source filesystem…"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:175
+msgid "Preparing source filesystem (FUSE proxy starting)"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:217 src/scanoptionsdialog.cpp:490
+msgid "Pre-filter"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:222
+msgid "Pre-filter (%1)"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:367
+msgid "Searching scan target for hardlinks"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:369
+msgid "Collecting file list for NSRL prescan"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:371
+msgid "Determining scan extent"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:383
+msgid "Scanning for hardlinks: %1 of ~%2 files…"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:387
+msgid "Scanning for hardlinks: %1 files…"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:402
+msgid "Collecting files on scan target: %1 of ~%2 (%3)…"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:407
+msgid "Collecting files on scan target: %1 (%2)…"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:412
+msgid "Collecting files on scan target: %1 of ~%2…"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:415
+msgid "Collecting files on scan target: %1…"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:429
+msgid "Determining scan extent: %1 of ~%2 files…"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:433
+msgid "Determining scan extent: %1 files…"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:440
+msgid "Pre-scanning: %1 files…"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:447
+msgid "Hashing %1 files on scan target against NSRL"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:449
+msgid "Hashing %1 files…"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:466
+msgid "Hashing %1 of %2 files — %3 excluded"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:495
+msgid "%1 excluded (%2 s)"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:606 src/fuseproxyjob.cpp:731
+msgid "Ready"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:640
+msgid "%1 files on scan target"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:643
+msgid "− %1 hardlink duplicates"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:646
+msgid "− %1 excluded by filter"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:649
+msgid "+ %1 Alternate Data Streams"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:656
+msgid "= %1 files to scan"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:662
+msgid "Mount ready"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:745
+msgid "FUSE proxy crashed"
+msgstr ""
+
+#: src/fuseproxyjob.cpp:746
+msgid "FUSE proxy failed (exit %1)"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:132 src/htmlreportgenerator.cpp:156
+#: src/mainwindow.cpp:275
+msgid "Report"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:164 src/scanreportformatter.h:107
+msgid "Target"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:179 src/scanreportformatter.h:122
+msgid "Volume"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:187
+msgid "Contents"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:195
+msgid "findings"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:198
+msgid "All findings"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:202
+msgid "Scanner warnings"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:218
+msgid "Started"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:224 src/scanreportformatter.h:125
+msgid "Duration"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:228
+msgid "files/s"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:251
+msgid "Result"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:260
+msgid "Findings"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:270
+msgid "Run"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:272
+msgid "Virus Signature"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:280
+msgid "No threats were found during this scan."
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:351
+msgid ""
+"Note: SHA-256 hashes could not be computed for %1 file(s) (n/a). This is "
+"typically caused by encoding errors in the scanner's file path output."
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:359
+msgid ""
+"%1 finding(s) are archive contents reported by the scanner (—). SHA-256 "
+"hashes cannot be computed for individual archive members."
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:367 src/mainwindow.cpp:535
+#: src/mainwindow.cpp:556
+msgid "Scanner Warnings"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:385 src/htmlreportgenerator.cpp:456
+#: src/skippedmodel.cpp:147
+msgid "Reason"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:386 src/scanreportformatter.h:102
+msgid "Scanner"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:453
+msgid "Summary"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:458
+msgid "Count"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:486
+msgid "Duplicate Files"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:487
+msgid "The following files have identical content (same SHA-256 hash):"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:509
+msgctxt "HTML report footer with build identification — keep terse"
+msgid "Generated by AVRunner %1 (git %2)"
+msgstr ""
+
+#: src/logview.cpp:61
+msgctxt "Colour legend for the activity log"
+msgid ""
+"<p><b>Colours in this log:</b></p><p><span style=\"color:%1;font-weight:bold;"
+"\">Red, bold</span> — infected file detected<br><span style=\"color:%2;"
+"\">Orange</span> — scanner error<br><b>Bold</b> — scanner summary "
+"line<br><span style=\"color:%3;font-style:italic;\">Grey, italic</span> — "
+"progress message<br><span style=\"color:%4;\">Blue</span> — AVRunner status "
+"message<br><span style=\"color:%5;\">Teal</span> — AVRunner end-of-scan "
+"summary<br>Plain text — other scanner output</p>"
+msgstr ""
+
+#: src/main.cpp:253
+msgid ""
+"Mounts BitLocker, NTFS and (ex)FAT volumes and scans them with multiple "
+"antivirus engines. Part of Desinfec’t, expects a suitably configured Linux "
+"environment."
+msgstr ""
+
+#: src/main.cpp:257
+msgid "Copyright © 2026 Heise Medien GmbH & Co. KG."
+msgstr ""
+
+#: src/mainwindow.cpp:87
+msgid "Scan Targets"
+msgstr ""
+
+#: src/mainwindow.cpp:205
+msgid "Quit, Keep Drives Mounted"
+msgstr ""
+
+#: src/mainwindow.cpp:207
+msgid "Quit without unmounting drives"
+msgstr ""
+
+#: src/mainwindow.cpp:222
+msgid ""
+"Mount\n"
+"Drives"
+msgstr ""
+
+#: src/mainwindow.cpp:224
+msgid "Mount or unmount Windows drives"
+msgstr ""
+
+#: src/mainwindow.cpp:233
+msgid ""
+"Update\n"
+"signatures"
+msgstr ""
+
+#: src/mainwindow.cpp:234
+msgid "Download the latest virus signatures for all scanners"
+msgstr ""
+
+#: src/mainwindow.cpp:243
+msgid ""
+"Scan\n"
+"All"
+msgstr ""
+
+#: src/mainwindow.cpp:244
+msgid "Start a scan with all configured scanners"
+msgstr ""
+
+#: src/mainwindow.cpp:253
+msgid "Scan All and Shut Down"
+msgstr ""
+
+#: src/mainwindow.cpp:255
+msgid "Scan with all scanners, save report, then shut down"
+msgstr ""
+
+#: src/mainwindow.cpp:264
+msgid "Stop"
+msgstr ""
+
+#: src/mainwindow.cpp:265
+msgid "Stop all running scanners and signature updates"
+msgstr ""
+
+#: src/mainwindow.cpp:276
+msgid "Export consolidated findings as HTML report"
+msgstr ""
+
+#: src/mainwindow.cpp:286
+msgctxt "action: rename threats to disable them"
+msgid "Clean"
+msgstr ""
+
+#: src/mainwindow.cpp:287
+msgid "Rename detected threats to disable them"
+msgstr ""
+
+#: src/mainwindow.cpp:296
+msgid "Reset"
+msgstr ""
+
+#: src/mainwindow.cpp:297
+msgid "Clear all findings and reset to initial state"
+msgstr ""
+
+#: src/mainwindow.cpp:311
+msgid ""
+"Scan\n"
+"Options"
+msgstr ""
+
+#: src/mainwindow.cpp:313
+msgid "Configure global scan options"
+msgstr ""
+
+#: src/mainwindow.cpp:321
+msgid "Manage Scanners…"
+msgstr ""
+
+#: src/mainwindow.cpp:323
+msgid "Enable, disable and reorder scanners"
+msgstr ""
+
+#: src/mainwindow.cpp:423
+msgid "No scanner profiles configured. Edit %1 to add scanners."
+msgstr ""
+
+#: src/mainwindow.cpp:455
+msgid "Computing SHA-256 hashes: %1 / %2"
+msgstr ""
+
+#: src/mainwindow.cpp:524 src/mainwindow.cpp:957
+msgid "Overview"
+msgstr ""
+
+#: src/mainwindow.cpp:534
+msgid "Scanner Warnings (%1)"
+msgstr ""
+
+#: src/mainwindow.cpp:544
+msgid "Computing SHA-256 hashes (skipped): %1 / %2"
+msgstr ""
+
+#: src/mainwindow.cpp:685 src/mainwindow.cpp:2254
+msgid "%1 (disabled – not included in Scan All)"
+msgstr ""
+
+#: src/mainwindow.cpp:768
+msgid "No Windows drives found."
+msgstr ""
+
+#: src/mainwindow.cpp:770
+msgid ""
+"No NTFS, exFAT, FAT or BitLocker partitions were detected on this system.\n"
+"\n"
+"If you expected to find Windows partitions, check that the disk is connected "
+"and recognized by the system."
+msgstr ""
+
+#: src/mainwindow.cpp:774
+msgid "No Partitions Found"
+msgstr ""
+
+#: src/mainwindow.cpp:815
+msgid "Skipped %1."
+msgstr ""
+
+#: src/mainwindow.cpp:818
+msgid "Mount operation cancelled."
+msgstr ""
+
+#: src/mainwindow.cpp:838
+msgid ""
+"Could not mount %1:\n"
+"%2"
+msgstr ""
+
+#: src/mainwindow.cpp:839
+msgid "Mount Error"
+msgstr ""
+
+#: src/mainwindow.cpp:840
+msgid "Mount failed: %1"
+msgstr ""
+
+#: src/mainwindow.cpp:849
+msgid "%1 unmounted. %2"
+msgstr ""
+
+#: src/mainwindow.cpp:857
+msgid ""
+"Could not unmount %1:\n"
+"%2"
+msgstr ""
+
+#: src/mainwindow.cpp:858
+msgid "Unmount Error"
+msgstr ""
+
+#: src/mainwindow.cpp:904
+msgctxt "Process holding a mount busy: name and PID"
+msgid "%1 (PID %2)"
+msgstr ""
+
+#: src/mainwindow.cpp:917
+msgid ""
+"Cannot unmount %1 because it is still in use.\n"
+"\n"
+"Please close all programs and terminal windows that are accessing this "
+"partition, then try again.\n"
+"\n"
+"Processes using %2:\n"
+"%3"
+msgstr ""
+
+#: src/mainwindow.cpp:922
+msgid "Partition Is Busy"
+msgstr ""
+
+#: src/mainwindow.cpp:924
+msgid "Go Back"
+msgstr ""
+
+#: src/mainwindow.cpp:956
+msgid "Overview (%1)"
+msgstr ""
+
+#: src/mainwindow.cpp:1086
+msgid "Scan targets are locked while scanners are running."
+msgstr ""
+
+#: src/mainwindow.cpp:1090
+msgid ""
+"Scan targets are locked because scan results have not been exported yet. "
+"Export or clear the results to unlock."
+msgstr ""
+
+#: src/mainwindow.cpp:1095
+msgid ""
+"Scan targets are locked while scan results are present. Export or clear the "
+"results to unlock."
+msgstr ""
+
+#: src/mainwindow.cpp:1128
+msgid "Updating signatures for all scanners…"
+msgstr ""
+
+#: src/mainwindow.cpp:1135 src/mainwindow.cpp:2072
+msgid ""
+"No internet connection.\n"
+"\n"
+"A signature update requires an internet connection. Please check the network "
+"settings and try again."
+msgstr ""
+
+#: src/mainwindow.cpp:1139 src/mainwindow.cpp:2076
+msgid "Signature update skipped"
+msgstr ""
+
+#: src/mainwindow.cpp:1141 src/mainwindow.cpp:2078
+msgid "Signature update skipped – no internet connection."
+msgstr ""
+
+#: src/mainwindow.cpp:1159 src/mainwindow.cpp:2064
+msgid "Signature update"
+msgstr ""
+
+#: src/mainwindow.cpp:1218 src/mainwindow.cpp:2100
+msgctxt "checklist detail while post-update polling runs"
+msgid "Updated, checking for new signatures…"
+msgstr ""
+
+#: src/mainwindow.cpp:1248 src/mainwindow.cpp:2121
+msgid "%1: updated, checking for new signatures…"
+msgstr ""
+
+#: src/mainwindow.cpp:1249 src/mainwindow.cpp:2123
+msgid "%1: update finished with error, checking for new signatures…"
+msgstr ""
+
+#: src/mainwindow.cpp:1276 src/mainwindow.cpp:2151
+msgid "Signature update completed."
+msgstr ""
+
+#: src/mainwindow.cpp:1281
+msgid "Scan with all scanners"
+msgstr ""
+
+#: src/mainwindow.cpp:1297 src/mainwindow.cpp:1976
+msgid ""
+"Before starting a scanner, you need to select which files it should "
+"examine.\n"
+"\n"
+"\"Mount Drives\" adds FAT and NTFS partitions directly as scan targets. In "
+"\"Scan Targets\" you can narrow the selection to subdirectories or add "
+"additional directories accessible from the base system."
+msgstr ""
+
+#: src/mainwindow.cpp:1303 src/mainwindow.cpp:1982
+msgid "No Scan Targets"
+msgstr ""
+
+#: src/mainwindow.cpp:1321
+msgid "Scanning with all scanners…"
+msgstr ""
+
+#: src/mainwindow.cpp:1402
+msgid "Shutdown cancelled — a scanner crashed or was aborted."
+msgstr ""
+
+#: src/mainwindow.cpp:1418
+msgid "Shutdown cancelled — DESINFECT_D could not be mounted."
+msgstr ""
+
+#: src/mainwindow.cpp:1419
+msgid "Shutdown cancelled — DESINFECT_D partition not found."
+msgstr ""
+
+#: src/mainwindow.cpp:1434
+msgid "Shutdown cancelled — insufficient memory (%1 MiB free)."
+msgstr ""
+
+#: src/mainwindow.cpp:1466
+msgid "Report saved to %1"
+msgstr ""
+
+#: src/mainwindow.cpp:1476
+msgid "Could not save report to %1 — continuing shutdown."
+msgstr ""
+
+#: src/mainwindow.cpp:1528
+msgid "Shutting down in %1 seconds… Click Stop to cancel."
+msgstr ""
+
+#: src/mainwindow.cpp:1537
+msgid "Shutting down…"
+msgstr ""
+
+#: src/mainwindow.cpp:1545
+msgid "Report saved. Shutting down in %1 seconds… Click Stop to cancel."
+msgstr ""
+
+#: src/mainwindow.cpp:1565
+msgid "Shutdown cancelled."
+msgstr ""
+
+#: src/mainwindow.cpp:1584
+msgid "Signatures updated"
+msgstr ""
+
+#: src/mainwindow.cpp:1588
+msgid "Signature date unknown"
+msgstr ""
+
+#: src/mainwindow.cpp:1592
+msgid "Signatures from today"
+msgstr ""
+
+#: src/mainwindow.cpp:1594
+msgid "Signatures from yesterday"
+msgstr ""
+
+#: src/mainwindow.cpp:1595
+msgid "Signatures %1 days old"
+msgstr ""
+
+#: src/mainwindow.cpp:1622
+msgctxt "checklist detail when an update brought fresh signatures"
+msgid "%1 — new signatures installed"
+msgstr ""
+
+#: src/mainwindow.cpp:1627
+msgctxt "checklist detail when an update found no new signatures"
+msgid "%1 — already current"
+msgstr ""
+
+#: src/mainwindow.cpp:1632
+msgctxt "checklist detail when a signature update fails"
+msgid "Signature update failed — %1"
+msgstr ""
+
+#: src/mainwindow.cpp:1641
+msgctxt "checklist detail when update result couldn't be verified"
+msgid "%1 — no new signatures found after %2 s"
+msgstr ""
+
+#: src/mainwindow.cpp:1674
+msgid "Scan Progress"
+msgstr ""
+
+#: src/mainwindow.cpp:1710
+msgctxt "status-label: <step-name>: <detail>"
+msgid "%1: %2"
+msgstr ""
+
+#: src/mainwindow.cpp:1795 src/mainwindow.cpp:1943
+msgid "%1 finding"
+msgid_plural "%1 findings"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/mainwindow.cpp:1798 src/scanreportformatter.h:76
+msgctxt "scan result: no threats"
+msgid "Clean"
+msgstr ""
+
+#: src/mainwindow.cpp:1804
+msgid "⚠ %1% scanned"
+msgstr ""
+
+#: src/mainwindow.cpp:1806
+msgid ", %1 finding"
+msgid_plural ", %1 findings"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/mainwindow.cpp:1810
+msgid " (%1% scanned)"
+msgstr ""
+
+#: src/mainwindow.cpp:1893
+msgid "Scanner %1 of %2 finished."
+msgstr ""
+
+#: src/mainwindow.cpp:1906
+msgid "Scan aborted: %1 failed."
+msgstr ""
+
+#: src/mainwindow.cpp:1910
+msgid "Scans stopped by user."
+msgstr ""
+
+#: src/mainwindow.cpp:1914
+msgid "All scans completed."
+msgstr ""
+
+#: src/mainwindow.cpp:1921
+msgid "<b>Scan aborted: \"%1\" failed.</b>"
+msgstr ""
+
+#: src/mainwindow.cpp:1925 src/mainwindow.cpp:1933
+msgid "%1 finding so far."
+msgid_plural "%1 findings so far."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/mainwindow.cpp:1927 src/mainwindow.cpp:1935 src/mainwindow.cpp:1947
+msgid "Show consolidated results"
+msgstr ""
+
+#: src/mainwindow.cpp:1930
+msgid "<b>Scan stopped by user.</b>"
+msgstr ""
+
+#: src/mainwindow.cpp:1945
+msgid ", %1 file skipped"
+msgid_plural ", %1 files skipped"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/mainwindow.cpp:1951
+msgid "No threats found."
+msgstr ""
+
+#: src/mainwindow.cpp:1953
+msgid "  %1 file skipped."
+msgid_plural "  %1 files skipped."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/mainwindow.cpp:1989 src/mainwindow.cpp:2045
+msgid ""
+"A scan or update is already running.\n"
+"\n"
+"Please wait for it to finish, or stop it first."
+msgstr ""
+
+#: src/mainwindow.cpp:1991
+msgid "Scan Already Running"
+msgstr ""
+
+#: src/mainwindow.cpp:2011
+msgid "Scanning with %1…"
+msgstr ""
+
+#: src/mainwindow.cpp:2047
+msgid "Update not possible"
+msgstr ""
+
+#: src/mainwindow.cpp:2056
+msgid "Updating signatures for %1…"
+msgstr ""
+
+#: src/mainwindow.cpp:2155
+msgid "<b>Signature update completed.</b>"
+msgstr ""
+
+#: src/mainwindow.cpp:2168
+msgid "Stopping all scanners…"
+msgstr ""
+
+#: src/mainwindow.cpp:2220
+msgid "Disable Scanner"
+msgstr ""
+
+#: src/mainwindow.cpp:2220
+msgid "Enable Scanner"
+msgstr ""
+
+#: src/mainwindow.cpp:2236
+msgid "Move Left"
+msgstr ""
+
+#: src/mainwindow.cpp:2241
+msgid "Move Right"
+msgstr ""
+
+#: src/mainwindow.cpp:2406
+msgid ""
+"Scan results with findings have not been exported yet.\n"
+"\n"
+"Do you want to export the report before quitting?"
+msgstr ""
+
+#: src/mainwindow.cpp:2408
+msgid ""
+"Some files were skipped by the scanners and the report has not been exported "
+"yet.\n"
+"\n"
+"Do you want to export the report before quitting?"
+msgstr ""
+
+#: src/mainwindow.cpp:2417
+msgid "Quit Without Exporting"
+msgstr ""
+
+#: src/mainwindow.cpp:2462
+msgid "Disk space critically low: %1 MiB free"
+msgstr ""
+
+#: src/mainwindow.cpp:2464
+msgid "Memory critically low: %1 MiB free"
+msgstr ""
+
+#: src/mainwindow.cpp:2466
+msgid "Temporary storage (tmpfs) %1%% full"
+msgstr ""
+
+#: src/mainwindow.cpp:2524
+msgid ""
+"A scan has not responded for more than %1 minutes.\n"
+"\n"
+"The scanner may be stuck on a single very large file, or it may have "
+"genuinely stalled."
+msgstr ""
+
+#: src/mainwindow.cpp:2533
+msgid "The system is also low on resources:"
+msgstr ""
+
+#: src/mainwindow.cpp:2537
+msgid ""
+"Shutting down cleanly may no longer be possible — a hardware reset may be "
+"required."
+msgstr ""
+
+#: src/mainwindow.cpp:2542
+msgid "You can stop the scan, or force the machine to shut down."
+msgstr ""
+
+#: src/mainwindow.cpp:2489
+msgid "Scan Stalled"
+msgstr ""
+
+#: src/mainwindow.cpp:2493
+msgid "Keep Waiting"
+msgstr ""
+
+#: src/mainwindow.cpp:2490
+msgid "Force Shutdown"
+msgstr ""
+
+#: src/mainwindow.cpp:2491 src/scannertab.cpp:757 src/targetlistwidget.cpp:417
+msgid "Continue"
+msgstr ""
+
+#: src/mainwindow.cpp:2535
+msgid ""
+"Scanners are still running.\n"
+"\n"
+"Do you want to stop all scanners and quit?"
+msgstr ""
+
+#: src/mainwindow.cpp:2539
+msgid "Scanners Running"
+msgstr ""
+
+#: src/mainwindow.cpp:2540
+msgid "Stop and Quit"
+msgstr ""
+
+#: src/mainwindow.cpp:2593
+msgid "Unmounting — please wait…"
+msgstr ""
+
+#: src/managescannersdialog.cpp:19
+msgid "Manage Scanners"
+msgstr ""
+
+#: src/managescannersdialog.cpp:25
+msgid ""
+"Enable or disable scanners and change their order.\n"
+"Disabled scanners are skipped by \"Scan All\" and \"Signature Update\"\n"
+"but remain accessible in their tab."
+msgstr ""
+
+#: src/managescannersdialog.cpp:88
+msgid "Up"
+msgstr ""
+
+#: src/managescannersdialog.cpp:93
+msgid "Down"
+msgstr ""
+
+#: src/mountmanager.cpp:443
+msgid "Scanning for Windows drives…"
+msgstr ""
+
+#: src/mountmanager.cpp:474
+#, c-format
+msgid "Found %n partition."
+msgid_plural "Found %n partitions."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/mountmanager.cpp:488
+msgid "%1 is already mounted at %2."
+msgstr ""
+
+#: src/mountmanager.cpp:495
+msgid "No recovery key provided for %1."
+msgstr ""
+
+#: src/mountmanager.cpp:560
+msgid "%1 mounted at %2."
+msgstr ""
+
+#: src/mountmanager.cpp:571
+msgid ""
+"Note: using FUSE-based NTFS driver (ntfs-3g). Scanning may be slower than "
+"with the ntfs3 kernel driver."
+msgstr ""
+
+#: src/mountmanager.cpp:898
+msgid "Unlocking %1 with dislocker…"
+msgstr ""
+
+#: src/mountmanager.cpp:926
+msgid ""
+"pkexec not found. Install the 'pkexec' package and copy packaging/org."
+"avrunner.scan.policy to /usr/share/polkit-1/actions/."
+msgstr ""
+
+#: src/mountmanager.cpp:956
+msgid "dislocker not found. Install the 'dislocker' package."
+msgstr ""
+
+#: src/mountmanager.cpp:992
+msgid "dislocker: %1"
+msgstr ""
+
+#: src/mountmanager.cpp:1013
+msgid "Could not determine a free loop device (losetup -f failed)."
+msgstr ""
+
+#: src/mountmanager.cpp:1055
+msgid "exit code %1"
+msgstr ""
+
+#: src/mountmanager.cpp:1053
+msgid "BitLocker mount failed for %1: %2"
+msgstr ""
+
+#: src/mountmanager.cpp:1076
+msgid "Mounted %1 (BitLocker) at %2."
+msgstr ""
+
+#: src/mountmanager.cpp:1086
+msgid "%1 is not mounted."
+msgstr ""
+
+#: src/mountmanager.cpp:1093
+msgid "%1 is not an avrunner mount (mounted at %2)."
+msgstr ""
+
+#: src/mountmanager.cpp:1097
+msgid "Unmounting %1…"
+msgstr ""
+
+#: src/mountmanager.cpp:1143
+msgid "Unmounted %1."
+msgstr ""
+
+#: src/mountmanager.cpp:1214
+msgid "Unmounted %1 (BitLocker)."
+msgstr ""
+
+#: src/mountmanager.cpp:1215
+msgid "Unmount of %1 may be incomplete (exit code %2)."
+msgstr ""
+
+#: src/partitionselectdialog.cpp:54
+msgid "BitLocker"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:58
+msgid "unknown"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:60
+msgid "Mounted at %1 – will also be locked"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:61
+msgid "Mounted at %1"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:77
+msgid "on %1"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:81
+msgid "BitLocker – recovery key required"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:83
+msgid "System partition – not pre-selected"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:85
+msgid "Not mounted"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:119
+msgid "Device"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:119
+msgid "Label"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:120
+msgid "Type"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:120
+msgid "Info / Status"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:138
+msgid "<i>BitLocker partitions will be unmounted and re-locked.</i>"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:139
+msgid ""
+"<i>Mounted partitions are added as scan targets. BitLocker partitions "
+"(marked with a lock icon) require a password or a 48-digit recovery key.</i>"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:149
+msgid "Select &All"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:150
+msgid "Select &None"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:179
+msgid "Windows Drives"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:215
+msgid "No unmounted partitions were found."
+msgstr ""
+
+#: src/partitionselectdialog.cpp:216
+msgid ""
+"The following partitions were detected.<br>Select the ones you want to mount "
+"<b>read-only</b> for scanning."
+msgstr ""
+
+#: src/partitionselectdialog.cpp:220
+msgid "Mount &Selected"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:227 src/workflowstepper.cpp:101
+msgid "Mount"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:228
+msgid "Mount (%1)"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:246
+msgid "No mounted partitions were found."
+msgstr ""
+
+#: src/partitionselectdialog.cpp:247
+msgid ""
+"The following partitions are currently mounted.<br>Select the ones you want "
+"to <b>unmount</b>."
+msgstr ""
+
+#: src/partitionselectdialog.cpp:251
+msgid "Unmount &Selected"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:258
+msgid "Unmount"
+msgstr ""
+
+#: src/partitionselectdialog.cpp:259
+msgid "Unmount (%1)"
+msgstr ""
+
+#: src/processcontroller.cpp:92
+msgid "Post-scan process failed: %1"
+msgstr ""
+
+#: src/processcontroller.cpp:114
+msgid "File monitor: %1 file accesses observed."
+msgstr ""
+
+#: src/processcontroller.cpp:121
+msgid ""
+"WARNING: fanotify queue overflowed %1 time(s) — file access count may be "
+"inaccurate."
+msgstr ""
+
+#: src/processcontroller.cpp:126
+msgid "File monitor: no fanotify queue overflow detected."
+msgstr ""
+
+#: src/processcontroller.cpp:172 src/processcontroller.cpp:186
+msgid "Cannot start: a process is already running."
+msgstr ""
+
+#: src/processcontroller.cpp:176
+msgid "No update binary configured for %1."
+msgstr ""
+
+#: src/processcontroller.cpp:190
+msgid "No scan binary configured for %1."
+msgstr ""
+
+#: src/processcontroller.cpp:229
+msgid "Configuring scanner options…"
+msgstr ""
+
+#: src/processcontroller.cpp:264
+msgid "Pre-scan configuration failed (exit code %1): %2"
+msgstr ""
+
+#: src/processcontroller.cpp:341
+msgid "Sending SIGTERM to scanner…"
+msgstr ""
+
+#: src/processcontroller.cpp:443
+msgid "Update process crashed."
+msgstr ""
+
+#: src/processcontroller.cpp:444
+msgid "Scan process crashed."
+msgstr ""
+
+#: src/processcontroller.cpp:452
+msgid "Scan complete – no threats found."
+msgstr ""
+
+#: src/processcontroller.cpp:454
+msgid "Scan complete – infected file(s) found!"
+msgstr ""
+
+#: src/processcontroller.cpp:457
+msgid "Scan finished (exit code: %1)."
+msgstr ""
+
+#: src/processcontroller.cpp:486
+msgid "Process did not respond to SIGTERM – sending SIGKILL."
+msgstr ""
+
+#: src/processcontroller.cpp:879
+msgid "File monitor: root daemon '%1' not found."
+msgstr ""
+
+#: src/processcontroller.cpp:941
+msgid "File monitor: could not find daemon process '%1'."
+msgstr ""
+
+#: src/processcontroller.cpp:965
+msgid "File monitor: %1"
+msgstr ""
+
+#: src/processcontroller.cpp:1044
+msgid "Update"
+msgstr ""
+
+#: src/processcontroller.cpp:1044 src/scanoptionsdialog.cpp:146
+#: src/workflowstepper.cpp:102
+msgid "Scan"
+msgstr ""
+
+#: src/processcontroller.cpp:1045
+msgid "%1 started (elevated)."
+msgstr ""
+
+#: src/processcontroller.cpp:1053
+msgid "Failed to start '%1': %2"
+msgstr ""
+
+#: src/resourcewarningformatter.h:57
+msgid "Low memory: %1 free"
+msgstr ""
+
+#: src/resourcewarningformatter.h:60
+msgid "Low disk space: %1 free"
+msgstr ""
+
+#: src/resourcewarningformatter.h:67
+msgid ""
+"Low temporary storage: %1%% used, %2 free (RAM-backed area scanners use for "
+"archives, caches and logs)"
+msgstr ""
+
+#: src/resourcewarningformatter.h:96
+msgid ""
+"Tip: reduce 'Maximum file size' in Scan Options, or disable archive "
+"scanning, to lower the load on temporary storage."
+msgstr ""
+
+#: src/resultaggregator.cpp:154 src/scanreportformatter.h:198
+msgid "Not scanned"
+msgstr ""
+
+#: src/resultmodel.cpp:133
+msgid "Signature / Reason"
+msgstr ""
+
+#: src/resultmodel.cpp:134
+msgid "Status"
+msgstr ""
+
+#: src/resultwidget.cpp:325
+msgid "<b>Findings:</b> 0"
+msgstr ""
+
+#: src/resultwidget.cpp:329
+msgid "Findings:"
+msgstr ""
+
+#: src/resultwidget.cpp:333
+msgid "infected"
+msgid_plural "infected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/resultwidget.cpp:339
+msgid "not scanned"
+msgid_plural "not scanned"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/resultwidget.cpp:348
+msgid "<b>Scanner:</b> —"
+msgstr ""
+
+#: src/resultwidget.cpp:349
+msgid "<b>Scanner:</b> %1"
+msgstr ""
+
+#: src/resultwidget.cpp:354
+msgid "<b>Target:</b> —"
+msgstr ""
+
+#: src/resultwidget.cpp:355
+msgid "<b>Target:</b> %1"
+msgstr ""
+
+#: src/resultwidget.cpp:360
+msgid "<b>Started:</b> %1"
+msgstr ""
+
+#: src/resultwidget.cpp:362
+msgid "<b>Started:</b> —"
+msgstr ""
+
+#: src/resultwidget.cpp:373
+msgid "Running…"
+msgstr ""
+
+#: src/resultwidget.cpp:378
+msgid "Done – threats found!"
+msgstr ""
+
+#: src/resultwidget.cpp:381
+msgid "Done – files not scanned"
+msgstr ""
+
+#: src/resultwidget.cpp:384
+msgid "Done – clean"
+msgstr ""
+
+#: src/resultwidget.cpp:389 src/scanreportformatter.h:55
+msgid "Aborted by user"
+msgstr ""
+
+#: src/resultwidget.cpp:393
+msgid "Process crashed or was killed"
+msgstr ""
+
+#: src/resultwidget.cpp:400
+msgid "<b>State:</b> —"
+msgstr ""
+
+#: src/resultwidget.cpp:402
+msgid "State:"
+msgstr ""
+
+#: src/scannertab.cpp:75
+msgid ""
+"⚠ Update daemon detected for %1 (lock file: %2). Manual signature updates "
+"are blocked while the daemon is running."
+msgstr ""
+
+#: src/scannertab.cpp:80
+msgid ""
+"Update daemon for %1 is running (%2).\n"
+"Please stop the daemon before triggering a manual signature update."
+msgstr ""
+
+#: src/scannertab.cpp:100
+msgid "%1: health check failed – %2"
+msgstr ""
+
+#: src/scannertab.cpp:103
+msgid "%1: health check passed"
+msgstr ""
+
+#: src/scannertab.cpp:195
+msgid "⚠ FOUND: %1"
+msgstr ""
+
+#: src/scannertab.cpp:237
+msgid "Scan started at %1"
+msgstr ""
+
+#: src/scannertab.cpp:246
+msgid "Signature update started"
+msgstr ""
+
+#: src/scannertab.cpp:314
+msgid "&Update Signatures"
+msgstr ""
+
+#: src/scannertab.cpp:321
+msgid "&Start Scan"
+msgstr ""
+
+#: src/scannertab.cpp:328
+msgid "S&top"
+msgstr ""
+
+#: src/scannertab.cpp:334
+msgid "Download the latest virus signatures for %1"
+msgstr ""
+
+#: src/scannertab.cpp:337
+msgid "Start a filesystem scan with %1"
+msgstr ""
+
+#: src/scannertab.cpp:339
+msgid "Send SIGTERM to the running %1 process"
+msgstr ""
+
+#: src/scannertab.cpp:352 src/scannertab.cpp:1242
+msgid "Idle"
+msgstr ""
+
+#: src/scannertab.cpp:414
+msgid "Live Log"
+msgstr ""
+
+#: src/scannertab.cpp:419
+msgid "Scan Results"
+msgstr ""
+
+#: src/scannertab.cpp:448
+msgid ""
+"Update daemon for %1 is running (lock file: %2).\n"
+"\n"
+"A manual signature update will very likely fail because the daemon holds an "
+"exclusive lock on the signature database.\n"
+"\n"
+"Please stop the daemon or let it handle updates."
+msgstr ""
+
+#: src/scannertab.cpp:455
+msgid "Update daemon active - %1"
+msgstr ""
+
+#: src/scannertab.cpp:494
+msgid ""
+"<p>The directory <b>%1</b> does not appear to be readable by the current "
+"user. Some files may be skipped.</p><p>You can enable <b>Run scans with "
+"elevated privileges</b> under <b>Scan Options</b> to allow scanning "
+"directories owned by other users.</p>"
+msgstr ""
+
+#: src/scannertab.cpp:501
+msgid "Limited Access"
+msgstr ""
+
+#: src/scannertab.cpp:502
+msgid "Scan Anyway"
+msgstr ""
+
+#: src/scannertab.cpp:503 src/targetlistwidget.cpp:418
+msgid "Cancel"
+msgstr ""
+
+#: src/scannertab.cpp:562
+msgid "Stopping…"
+msgstr ""
+
+#: src/scannertab.cpp:564
+msgid "Scanning…"
+msgstr ""
+
+#: src/scannertab.cpp:626
+msgid "Checking for new signatures…"
+msgstr ""
+
+#: src/scannertab.cpp:627
+msgid "Updated, checking for new signatures…"
+msgstr ""
+
+#: src/scannertab.cpp:651
+msgid "Scanned: %1 / %2"
+msgstr ""
+
+#: src/scannertab.cpp:654
+msgid "Scanned: %1 files"
+msgstr ""
+
+#: src/scannertab.cpp:719
+msgid "temporary storage (tmpfs)"
+msgstr ""
+
+#: src/scannertab.cpp:721
+msgid ""
+"Temporary storage (tmpfs) is %1%% full — only %2 left.\n"
+"\n"
+"This is RAM-backed storage shared by /tmp, /run and any private temp "
+"directory the scanners use.  When it fills up, scanners that extract "
+"archives or write logs will fail and may keep retrying, wearing out attached "
+"USB media.\n"
+"\n"
+"It is strongly recommended to stop the scan now."
+msgstr ""
+
+#: src/scannertab.cpp:728
+msgid "Critical: tmpfs %1%% full (%2 free)"
+msgstr ""
+
+#: src/scannertab.cpp:732
+msgid "RAM"
+msgstr ""
+
+#: src/scannertab.cpp:732
+msgid "disk space on /"
+msgstr ""
+
+#: src/scannertab.cpp:734
+msgid ""
+"Only %1 of %2 remains free.\n"
+"\n"
+"The system may become unstable. It is strongly recommended to stop the scan "
+"now."
+msgstr ""
+
+#: src/scannertab.cpp:738
+msgid "Critical: low %1 (%2 free)"
+msgstr ""
+
+#: src/scannertab.cpp:755
+msgid "Stop Scan"
+msgstr ""
+
+#: src/scannertab.cpp:763
+msgid "Critical: Low %1"
+msgstr ""
+
+#: src/scannertab.cpp:871
+msgctxt ""
+"Progress annotation appended to asynchronous warnings: <percent>, "
+"<scanned> / <total> files"
+msgid "(at %1% – %2 / %3 files)"
+msgstr ""
+
+#: src/scannertab.cpp:889
+msgctxt "Pre-scan log line: <step name>: <detail>"
+msgid "%1: %2"
+msgstr ""
+
+#: src/scannertab.cpp:937
+msgid "%1: licence check passed"
+msgstr ""
+
+#: src/scannertab.cpp:941
+msgid "%1: licence check failed – %2"
+msgstr ""
+
+#: src/scannertab.cpp:987
+msgid "Signatures: not found"
+msgstr ""
+
+#: src/scannertab.cpp:999
+msgid "Signatures: checking…"
+msgstr ""
+
+#: src/scannertab.cpp:1023 src/scannertab.cpp:1057
+msgid "Signatures: unknown"
+msgstr ""
+
+#: src/scannertab.cpp:1075
+msgid "up to date"
+msgstr ""
+
+#: src/scannertab.cpp:1078
+msgid "older"
+msgstr ""
+
+#: src/scannertab.cpp:1081
+msgid "outdated"
+msgstr ""
+
+#: src/scannertab.cpp:1086
+msgid "updated today at %1"
+msgstr ""
+
+#: src/scannertab.cpp:1089
+msgid "1 day old, %1"
+msgstr ""
+
+#: src/scannertab.cpp:1092
+msgid "%1 days old, %2"
+msgstr ""
+
+#: src/scannertab.cpp:1098
+msgid "Signatures: %1"
+msgstr ""
+
+#: src/scannertab.cpp:1100
+msgid "Signature date: %1"
+msgstr ""
+
+#: src/scannertab.cpp:1221
+msgid "New signatures installed."
+msgstr ""
+
+#: src/scannertab.cpp:1224
+msgid "Signatures were already current."
+msgstr ""
+
+#: src/scannertab.cpp:1227
+msgid "Signature update failed (exit code %1). Signature date unchanged."
+msgstr ""
+
+#: src/scannertab.cpp:1232
+msgid "No new signatures found after %1 seconds."
+msgstr ""
+
+#: src/scannertab.cpp:1252
+msgid "Scan finished at %1"
+msgstr ""
+
+#: src/scannertab.cpp:1263
+msgid "── AVRunner Summary ─────────────────────────────────────────────────"
+msgstr ""
+
+#: src/scannertab.cpp:1293
+msgid "Result:       %1"
+msgstr ""
+
+#: src/scannertab.cpp:1296
+msgid "─────────────────────────────────────────────────"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:36
+msgid "<i>Not supported by any configured scanner</i>"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:37
+msgid "<i>Applies to: %1</i>"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:58
+msgid "Scan Options"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:74
+msgid "Scope"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:79
+msgid "Maximum file size:"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:83
+msgid "No override (defaults)"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:91
+msgid ""
+"Files larger than this limit are skipped. Set to 0 (\"No override "
+"(defaults)\") to use the scanner's default."
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:107
+msgid "Scan inside archives (ZIP, RAR, …)"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:120
+msgid "Detection"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:124
+msgid "Detect potentially unwanted applications (PUA/adware)"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:129
+msgid ""
+"PUA detection finds adware, spyware, and other potentially unwanted "
+"software. This may produce additional findings that are not necessarily "
+"malicious."
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:156
+msgid "Privileges"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:160
+msgid "Run scans with elevated privileges"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:165
+msgid ""
+"Allows scanning Unix filesystems that are not readable by the current user, "
+"such as other users' home directories."
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:173
+msgid "<i>Applies to: all scanners</i>"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:181
+msgid "Output"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:185
+msgid "Verbose log (show every scanned file)"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:190
+msgid ""
+"When enabled, the scanner prints every file it processes to the activity "
+"log. This slows down the scan significantly on large volumes."
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:204
+msgid "Scan Execution"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:208
+msgid "Run scanners in parallel (instead of sequentially)"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:213
+msgid ""
+"When enabled, all scanners start simultaneously. This is faster but uses "
+"more system resources."
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:223
+msgid "Display"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:227
+msgid "Prevent screen blanking during scans"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:232
+msgid "When enabled, the screen stays on while a scan is running."
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:241
+msgid "Drives"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:245
+msgid "Show all partitions (including EFI, boot, and system partitions)"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:251
+msgid ""
+"By default, system partitions such as EFI, boot, and partitions on the boot "
+"medium are hidden when selecting Windows partitions."
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:261
+msgid "General"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:271
+msgid "NSRL Known-Good Filter"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:275
+msgid ""
+"The NSRL database contains SHA-256 hashes of known software. Files matching "
+"the NSRL are hidden from scanners, significantly reducing scan time."
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:284
+msgid "NSRL database:"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:289
+msgid "Disabled"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:308
+msgid "Browse…"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:314
+msgid "Select NSRL Database"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:316
+msgid "NSRL database (*.dat);;All files (*)"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:339
+msgid "Place nsrl*.dat files in <tt>%1</tt> for automatic discovery."
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:350
+msgid "NTFS Options"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:354
+msgid "Expose Alternate Data Streams (ADS)"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:359
+msgid ""
+"Makes NTFS Alternate Data Streams visible to scanners as separate files. "
+"Malware can hide in ADS attached to legitimate files."
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:368
+msgid "Alternate Data Streams filter:"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:372
+msgid "All streams (no filter)"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:381 src/scanoptionsdialog.cpp:440
+msgid "Custom…"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:385
+msgid "e.g.  -name '*.exe' -o -name '*.dll'"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:430
+msgid "Custom Pre-filter"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:434
+msgid "No filter"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:444
+msgid "e.g.  -not -path '*/Windows/*'"
+msgstr ""
+
+#: src/scanoptionsdialog.cpp:478
+msgid "Filter syntax help…"
+msgstr ""
+
+#: src/scanreportformatter.h:58
+msgid "Scanner crashed"
+msgstr ""
+
+#: src/scanreportformatter.h:64
+msgid "Scan failed (no files scanned)"
+msgstr ""
+
+#: src/scanreportformatter.h:65
+msgid "Scan failed"
+msgstr ""
+
+#: src/scanreportformatter.h:69
+msgid "THREATS FOUND (with warnings)"
+msgstr ""
+
+#: src/scanreportformatter.h:71
+msgctxt "scan result: no threats, but with warnings"
+msgid "Clean (with warnings)"
+msgstr ""
+
+#: src/scanreportformatter.h:75
+msgid "THREATS FOUND"
+msgstr ""
+
+#: src/scanreportformatter.h:81
+msgid "Unknown"
+msgstr ""
+
+#: src/scanreportformatter.h:86
+msgctxt "appended to outcome text: exit code N"
+msgid "  (exit code %1)"
+msgstr ""
+
+#: src/scanreportformatter.h:128
+msgid "Speed"
+msgstr ""
+
+#: src/scanreportformatter.h:129
+msgid "%1 files/s"
+msgstr ""
+
+#: src/scanreportformatter.h:147
+msgid "Source files"
+msgstr ""
+
+#: src/scanreportformatter.h:151
+msgid "Excluded by filters"
+msgstr ""
+
+#: src/scanreportformatter.h:155
+msgid "Hardlink duplicates hidden"
+msgstr ""
+
+#: src/scanreportformatter.h:166
+msgid "Pre-count"
+msgstr ""
+
+#: src/scanreportformatter.h:170
+msgid "Scanned (scanner)"
+msgstr ""
+
+#: src/scanreportformatter.h:175
+msgid "Scanned (observed)"
+msgstr ""
+
+#: src/scanreportformatter.h:176
+msgid "%1 file accesses"
+msgstr ""
+
+#: src/scanreportformatter.h:187
+msgid "⚠ %1% – scanner examined significantly fewer files than expected"
+msgstr ""
+
+#: src/scanreportformatter.h:190
+msgid "Coverage"
+msgstr ""
+
+#: src/scanreportformatter.h:194
+msgid "Infected"
+msgstr ""
+
+#: src/scanreportformatter.h:203
+msgid "elevated privileges"
+msgstr ""
+
+#: src/scanreportformatter.h:205
+msgid "max file size: %1 MiB"
+msgstr ""
+
+#: src/scanreportformatter.h:206
+msgid "archives disabled"
+msgstr ""
+
+#: src/scanreportformatter.h:207
+msgid "PUA detection"
+msgstr ""
+
+#: src/scanreportformatter.h:208
+msgid "verbose logging"
+msgstr ""
+
+#: src/scanreportformatter.h:210
+msgid "Options"
+msgstr ""
+
+#: src/scanreportformatter.h:211
+msgid "defaults"
+msgstr ""
+
+#: src/scanreportformatter.h:216
+msgid "Pre-filters"
+msgstr ""
+
+#: src/scansession.cpp:256
+msgid ""
+"No activity from the scanner for %1 seconds. A large file or archive can "
+"cause this; if it continues much longer, the scan may be stalled — you can "
+"keep waiting or stop the scan."
+msgstr ""
+
+#: src/skippedwidget.cpp:72
+msgid "Filter by file name or reason…"
+msgstr ""
+
+#: src/skippedwidget.cpp:81
+msgid "No files were skipped by the scanners."
+msgstr ""
+
+#: src/skippedwidget.cpp:180
+msgid "Copy reason"
+msgstr ""
+
+#: src/targetlistwidget.cpp:369
+msgid "Drag to reorder"
+msgstr ""
+
+#: src/targetlistwidget.cpp:383
+msgid "Add path… (or drag a folder here)"
+msgstr ""
+
+#: src/targetlistwidget.cpp:391
+msgid "Browse for a subdirectory to scan"
+msgstr ""
+
+#: src/targetlistwidget.cpp:392
+msgid "Browse for a directory"
+msgstr ""
+
+#: src/targetlistwidget.cpp:402
+msgid "Select Scan Target"
+msgstr ""
+
+#: src/targetlistwidget.cpp:409
+msgid ""
+"The selected path is not on a partition mounted by AVRunner.\n"
+"\n"
+"Scanning may require elevated privileges, and there is a risk of accidental "
+"file modification by the scanner (e.g. quarantine or clean operations) if "
+"the filesystem is writable.\n"
+"\n"
+"Do you want to continue?"
+msgstr ""
+
+#: src/targetlistwidget.cpp:416
+msgid "External Scan Target"
+msgstr ""
+
+#: src/targetlistwidget.cpp:443
+msgid "Remove this target"
+msgstr ""
+
+#: src/workflowstepper.cpp:106
+msgid "Step 1"
+msgstr ""
+
+#: src/workflowstepper.cpp:107
+msgid "Step 2"
+msgstr ""
+
+#: src/workflowstepper.cpp:108
+msgid "Step 3"
+msgstr ""
+
+#: rc.cpp:1
+msgid "Main Toolbar"
+msgstr ""
+
+#: rc.cpp:2
+msgid "&File"
+msgstr ""
+
+#: rc.cpp:3
+msgid "&Actions"
+msgstr ""
+
+#: rc.cpp:4
+msgid "&Settings"
+msgstr ""
+
+#: rc.cpp:5
+msgid "&Help"
+msgstr ""
+
+#: src/fileactions.cpp:75
+msgid "Open With"
+msgstr ""
+
+#: src/fileactions.cpp:86
+msgctxt "%1 = application name, %2 = what it is"
+msgid "%1 — %2"
+msgstr ""
+
+#: src/scanreportformatter.h:175
+msgid "Contained items (scanner)"
+msgstr ""
+
+#: src/scanreportformatter.h:176
+msgid "%1 items"
+msgstr ""
+
+#: src/fileactions.cpp:112
+msgid ""
+"This alternate data stream is too large to open here (%1; the limit is %2)."
+msgstr ""
+
+#: src/fileactions.cpp:123
+msgid "This alternate data stream could not be read."
+msgstr ""
+
+#: src/fileactions.cpp:131 src/fileactions.cpp:146
+msgid "A temporary file for the data stream could not be created."
+msgstr ""
+
+#: src/fileactions.cpp:233
+msgctxt "@title:window"
+msgid "Cannot Open Data Stream"
+msgstr ""
+
+#: src/scanreportformatter.h:205
+msgctxt "%1 = infected count reported by the scanner itself"
+msgid "%1 (scanner-reported)"
+msgstr ""
+
+#: src/scanreportformatter.h:210
+msgctxt "threats flagged via exit code, no count available"
+msgid "detected (no count reported)"
+msgstr ""
+
+#: src/mainwindow.cpp:1818
+msgctxt "scan result: threats found, no per-file count"
+msgid "Threats found"
+msgstr ""
+
+#: src/mainwindow.cpp:1830
+msgctxt "appended to coverage line"
+msgid ", threats found"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:200
+msgctxt "TOC entry: scanner flagged threats, no per-file count"
+msgid "threats found"
+msgstr ""
+
+#: src/resultwidget.cpp:351
+msgctxt "result filter button: all rows"
+msgid "All (%1)"
+msgstr ""
+
+#: src/resultwidget.cpp:353
+msgctxt "result filter button: infected only"
+msgid "Infected (%1)"
+msgstr ""
+
+#: src/resultwidget.cpp:355
+msgctxt "result filter button: not-scanned only"
+msgid "Not scanned (%1)"
+msgstr ""
+
+#: src/combinedresultswidget.cpp:0
+msgid "Filter by file path, signature or reason…"
+msgstr ""
+
+#: src/combinedresultswidget.cpp:0
+msgid "No findings yet. This view combines the infected and skipped files from every scanner and scan run."
+msgstr ""
+
+#: src/combinedresultswidget.cpp:0
+msgid "Copy text"
+msgstr ""
+
+#: src/mainwindow.cpp:0
+msgid "Overall results"
+msgstr ""
+
+#: src/mainwindow.cpp:0
+msgid "Overall results (%1)"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:0
+msgid "Review the findings in the <i>Overall results</i> tab. Use <i>Report</i> to export an HTML report, and <i>Clean</i> to rename infected files so they cannot be executed."
+msgstr ""

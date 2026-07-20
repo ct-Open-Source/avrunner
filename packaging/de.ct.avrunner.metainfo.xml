@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<!-- Copyright 2026 Heise Medien GmbH & Co. KG -->
+<component type="desktop-application">
+  <id>de.ct.avrunner</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <name>AVRunner</name>
+  <summary>Scan Windows drives for malware with several antivirus engines</summary>
+  <summary xml:lang="de">Durchsucht Windows-Datenträger mit mehreren Virenscannern nach Schadsoftware</summary>
+
+  <description>
+    <p>
+      AVRunner is a KDE Plasma front-end for running and monitoring
+      command-line antivirus scanners such as ClamAV, ESET File Security for
+      Linux and IKARUS cmd.scan. It is part of the Desinfec't live system for
+      offline malware scanning of Windows PCs.
+    </p>
+    <p xml:lang="de">
+      AVRunner ist eine KDE-Plasma-Oberfläche zum Ausführen und Überwachen von
+      Kommandozeilen-Virenscannern wie ClamAV, ESET File Security for Linux und
+      IKARUS cmd.scan. Es ist Teil des Live-Systems Desinfec't zum Offlinescan
+      von Windows-PCs nach Schadsoftware.
+    </p>
+    <p>
+      It shows live scan progress and signature age, mounts BitLocker
+      partitions, escalates privileges via pkexec or sudo, and monitors system
+      resources during scans.
+    </p>
+    <p xml:lang="de">
+      Es zeigt Scanfortschritt und Signaturalter in Echtzeit, bindet
+      BitLocker-Partitionen ein, erlangt erhöhte Rechte über pkexec oder sudo
+      und überwacht die Systemauslastung während des Scans.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">avrunner.desktop</launchable>
+  <provides>
+    <binary>avrunner</binary>
+  </provides>
+
+  <categories>
+    <category>System</category>
+    <category>Security</category>
+  </categories>
+
+  <url type="homepage">https://ct.de/desinfect</url>
+  <developer id="de.ct">
+    <name>Heise Medien GmbH &amp; Co. KG</name>
+  </developer>
+
+  <content_rating type="oars-1.1" />
+
+  <!-- <releases> is injected here at build time from annotated git tags;
+       see packaging/avrunner-make-metainfo-releases.  No tags -> no releases. -->
+</component>

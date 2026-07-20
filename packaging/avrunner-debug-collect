@@ -1,0 +1,40 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+# avrunner-debug-collect — privileged half of the debug report.
+#
+# Emits ONE of the two root-only logs to stdout.  Run via pkexec (polkit action
+# de.ct.avrunner.debug-collect).  It writes nothing to disk: the unprivileged
+# avrunner-debug-report captures stdout into files it owns, so there is no
+# privileged write path to validate and no way to abuse this to write root-owned
+# files anywhere.  The argument is a fixed keyword, not a path.
+set -eu
+
+case "${1:-}" in
+    dmesg)
+        # Kernel ring buffer (NTFS/ntfs3/fuse/mount diagnostics).
+        dmesg
+        ;;
+    journal)
+        # Current boot only: bounds the size and scopes to this session
+        # (privacy + keeps the report small on a tight DESINFECT_D).
+        journalctl --boot --no-pager
+        ;;
+    backtrace)
+        # Crash backtrace + metadata ONLY (never the raw core, which would be a
+        # full memory image) for avrunner's own crashes via systemd-coredump.
+        if command -v coredumpctl >/dev/null 2>&1; then
+            echo "=== coredumpctl list (avrunner) ==="
+            coredumpctl list --no-pager avrunner 2>&1 || true
+            echo
+            echo "=== coredumpctl info (most recent avrunner crash) ==="
+            coredumpctl info --no-pager avrunner 2>&1 || true
+        else
+            echo "(coredumpctl not available — no systemd-coredump backtrace)"
+        fi
+        ;;
+    *)
+        echo "usage: avrunner-debug-collect dmesg|journal|backtrace" >&2
+        exit 2
+        ;;
+esac

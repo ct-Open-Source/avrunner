@@ -1,0 +1,108 @@
+<!--
+SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<!DOCTYPE kpartgui>
+<!--
+  avrunnerui.rc – KXmlGui layout for AVRunner
+  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  Defines menus and toolbars.  Action names must match exactly the keys
+  registered via actionCollection()->addAction() in mainwindow.cpp and the
+  KStandardAction names used there.
+
+  KStandardAction reference names:
+    quit              – File > Quit
+    options_configure_keybinding – Settings > Configure Keyboard Shortcuts
+    show_statusbar    – Settings > Show Status Bar
+    help_about_app    – Help > About AVRunner
+
+  Custom action names:
+    mount_windows      – NTFS-Partitionen einbinden
+    quit_keep_mounted  – Beenden, Partitionen eingebunden lassen
+    quit_keep_writable – Beenden, Laufwerke beschreibbar eingebunden lassen
+    signature_updates  – Signatur-Update
+    scan               – Scanner starten
+    stop_all           – Alles stoppen
+    save_report        – Bericht speichern
+    clean              – Säubern
+    reset_all          – Zurücksetzen
+    scan_options       – Scanoptionen
+    manage_scanners    – Scanner verwalten
+
+  Version attribute: increment when the layout changes so that KDE's user
+  customisations stored in ~/.local/share/kxmlgui5/ are migrated correctly.
+-->
+<kpartgui name="avrunner" version="11">
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       Toolbar
+       ════════════════════════════════════════════════════════════════════════ -->
+  <ToolBar name="mainToolBar" fullWidth="true">
+    <text>Main Toolbar</text>
+
+    <Action name="mount_windows"/>
+    <Separator/>
+    <Action name="signature_updates"/>
+    <Action name="scan"/>
+    <Action name="stop_all"/>
+    <Separator/>
+    <Action name="save_report"/>
+    <Action name="clean"/>
+    <Action name="reset_all"/>
+    <Separator/>
+    <Action name="scan_options"/>
+    <Separator/>
+    <Action name="quit"/>
+  </ToolBar>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════
+       Menu bar
+       ════════════════════════════════════════════════════════════════════════ -->
+
+  <MenuBar>
+
+    <!-- ── File ────────────────────────────────────────────────────────────── -->
+    <Menu name="file">
+      <text>&amp;File</text>
+      <Action name="quit"/>
+      <Action name="quit_keep_mounted"/>
+      <Action name="quit_keep_writable"/>
+    </Menu>
+
+    <!-- ── Actions ─────────────────────────────────────────────────────────── -->
+    <Menu name="actions">
+      <text>&amp;Actions</text>
+      <Action name="mount_windows"/>
+      <Separator/>
+      <Action name="signature_updates"/>
+      <Action name="scan"/>
+      <Action name="scan_shutdown"/>
+      <Action name="stop_all"/>
+      <Separator/>
+      <Action name="save_report"/>
+      <Action name="clean"/>
+      <Action name="reset_all"/>
+    </Menu>
+
+    <!-- ── Settings ────────────────────────────────────────────────────────── -->
+    <Menu name="settings">
+      <text>&amp;Settings</text>
+      <Action name="scan_options"/>
+      <Action name="manage_scanners"/>
+      <Separator/>
+      <Action name="show_statusbar"/>
+      <Separator/>
+      <Action name="options_configure_keybinding"/>
+    </Menu>
+
+    <!-- ── Help ────────────────────────────────────────────────────────────── -->
+    <Menu name="help">
+      <text>&amp;Help</text>
+      <Action name="export_logs"/>
+      <Separator/>
+      <Action name="help_about_app"/>
+    </Menu>
+
+  </MenuBar>
+
+</kpartgui>

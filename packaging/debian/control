@@ -1,0 +1,33 @@
+Package: avrunner
+Version: @VERSION@
+Architecture: amd64
+Maintainer: Desinfec't <desinfect@ct.de>
+Section: utils
+Priority: optional
+Homepage: https://ct.de/desinfect
+Description: Antivirus process runner for KDE Plasma
+ AVRunner provides a graphical KDE Plasma interface for running and
+ monitoring command-line antivirus scanners such as ClamAV, ESET File
+ Security for Linux, and IKARUS cmd.scan.
+ .
+ Features include live scan progress, signature age display, BitLocker
+ partition mounting, privilege escalation via pkexec or sudo, and
+ resource monitoring during scans.
+Depends: libqt6core6t64 (>= 6.4) | libqt6core6 (>= 6.4),
+ libqt6widgets6t64 (>= 6.4) | libqt6widgets6 (>= 6.4),
+ libqt6dbus6t64 (>= 6.4) | libqt6dbus6 (>= 6.4),
+ libkf6coreaddons6 (>= 6.0),
+ libkf6configcore6 (>= 6.0),
+ libkf6widgetsaddons6 (>= 6.0),
+ libkf6xmlgui6 (>= 6.0),
+ libkf6i18n6 (>= 6.0),
+ libkf6kiofilewidgets6 (>= 6.0),
+ util-linux (>= 2.37),
+ pkexec,
+ libcap2-bin,
+ dislocker,
+ zip
+Recommends: clamav,
+ ntfs-3g,
+ seteset (>= 1.1.0)
+Installed-Size: @INSTALLED_SIZE@

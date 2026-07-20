@@ -1,0 +1,91 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+export LC_ALL=C
+# avrunner-run-as-root — whitelisted privilege escalation helper
+#
+# Called via pkexec to run scanner-related binaries as root.
+# Only binaries on the built-in whitelist are allowed.
+#
+# Usage:
+#   pkexec /usr/lib/avrunner/avrunner-run-as-root <binary> [args...]
+#
+# Exit codes:
+#   0    success (or whatever the child returns)
+#   1    usage error or binary not on whitelist
+#   *    exit code from the child process
+
+set -e
+
+if [ "$#" -lt 1 ]; then
+    echo "Usage: avrunner-run-as-root <binary> [args...]" >&2
+    exit 1
+fi
+
+BINARY="$1"
+shift
+
+# Resolve to absolute path if not already absolute.
+if [ "${BINARY#/}" = "$BINARY" ]; then
+    RESOLVED=$(command -v "$BINARY" 2>/dev/null || true)
+    if [ -z "$RESOLVED" ]; then
+        echo "avrunner-run-as-root: binary not found in PATH: $BINARY" >&2
+        exit 1
+    fi
+    BINARY="$RESOLVED"
+fi
+
+# ── Whitelist ─────────────────────────────────────────────────────────
+# Only these binaries (or binaries under these directories) may be run.
+# The list covers all scanner binaries that avrunner may need to
+# elevate: updaters, licence checks, signature status queries.
+#
+# /bin/kill and /usr/bin/pkill are on the list so avrunner can stop
+# scanners running under pkexec/sudo.  An unprivileged avrunner
+# cannot signal a setuid-root scanner directly (EPERM); routing
+# through pkexec → this helper → kill/pkill does the kill as root.
+# pkill -f <ScanBinary> is the actual mechanism used by stopProcess,
+# because pkexec + shell-wrapper fork layers obscure the scanner's
+# real pid from QProcess; matching by binary path is robust against
+# that.  /bin/kill is kept for any future caller that already knows
+# the right pid.  Note that both binaries with root rights are
+# broader than the other entries — acceptable because the user is
+# already authenticated via the same polkit action used to start
+# the scan; widening the whitelist does not grant new privilege.
+
+ALLOWED="
+/bin/mount
+/bin/umount
+/bin/kill
+/usr/bin/pkill
+/usr/bin/freshclam
+/usr/bin/clamscan
+/usr/bin/seteset
+/opt/eset/efs/bin/upd
+/opt/eset/efs/bin/odscan
+/opt/eset/efs/bin/lslog
+/opt/eset/efs/sbin/lic
+/opt/ikarus/t3update_l64
+/opt/ikarus/t3scan_l64
+/opt/f-secure/atlant/atlant/bin/atlantctl
+/opt/f-secure/atlant/atlant/bin/fsanalyze
+/usr/lib/avrunner/avrunner-fsanalyze-parallel
+/opt/thorlite/thor-lite-util
+/usr/lib/avrunner/avrunner-yara-update
+"
+
+FOUND=""
+for ENTRY in $ALLOWED; do
+    if [ "$BINARY" = "$ENTRY" ]; then
+        FOUND="yes"
+        break
+    fi
+done
+
+if [ -z "$FOUND" ]; then
+    echo "avrunner-run-as-root: binary not on whitelist: $BINARY" >&2
+    exit 1
+fi
+
+# ── Execute ───────────────────────────────────────────────────────────
+exec "$BINARY" "$@"

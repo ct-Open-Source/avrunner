@@ -1,0 +1,107 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+export LC_ALL=C
+# avrunner-cleanup — privileged cleanup of leftover avrunner mounts
+#
+# Called via pkexec at startup when /proc/mounts contains mount points
+# under /run/avrunner-* or /tmp/avrunner-* from a previous (dead)
+# instance, or when root-owned leftover directories need to be removed.
+#
+# Usage: avrunner-cleanup [--skip INSTANCE_ID]
+#
+# Strategy (all steps run as root):
+#   1. umount all ntfs/fuseblk entries under avrunner-* dirs
+#   2. losetup -d for any loop devices that backed those mounts
+#   3. umount all fuse.dislocker-fuse entries under avrunner-* dirs
+#   4. Remove leftover avrunner-* directories (only empty after umount)
+#
+# --skip INSTANCE_ID protects the currently running instance:
+#   its mounts and directories are left untouched.
+
+set +e  # einzelne Fehler dürfen den Cleanup nicht abbrechen
+
+PREFIXES="/run/avrunner/ /tmp/avrunner-"
+SKIP_ID=""
+
+# Parse --skip argument
+if [ "$1" = "--skip" ] && [ -n "$2" ]; then
+    SKIP_ID="$2"
+fi
+
+# Helper: returns 0 (true) if the path belongs to the skipped instance.
+is_skipped() {
+    [ -z "$SKIP_ID" ] && return 1
+    case "$1" in
+        */avrunner-"${SKIP_ID}"*) return 0 ;;
+    esac
+    return 1
+}
+
+# Helper: returns 0 (true) if the mountpoint is under an avrunner prefix.
+is_avrunner_mount() {
+    for pfx in $PREFIXES; do
+        case "$1" in "$pfx"*) return 0 ;; esac
+    done
+    return 1
+}
+
+# Collect relevant entries from /proc/mounts
+# Fields: device mountpoint fstype options dump pass
+NTFS_MOUNTS=""
+LOOP_DEVS=""
+FUSE_MOUNTS=""
+
+while read -r device mountpoint fstype rest; do
+    is_avrunner_mount "$mountpoint" || continue
+    is_skipped "$mountpoint" && continue
+    case "$fstype" in
+        ntfs|ntfs3|fuseblk)
+            NTFS_MOUNTS="$NTFS_MOUNTS $mountpoint"
+            case "$device" in
+                /dev/loop*) LOOP_DEVS="$LOOP_DEVS $device" ;;
+            esac
+            ;;
+        fuse.dislocker-fuse)
+            FUSE_MOUNTS="$FUSE_MOUNTS $mountpoint"
+            ;;
+    esac
+done < /proc/mounts
+
+# Step 1: unmount NTFS/fuseblk layers
+for mp in $NTFS_MOUNTS; do
+    /bin/umount "$mp" 2>/dev/null || true
+done
+
+# Step 2: detach loop devices
+for dev in $LOOP_DEVS; do
+    /sbin/losetup -d "$dev" 2>/dev/null || true
+done
+
+# Step 3: unmount dislocker FUSE layers
+for mp in $FUSE_MOUNTS; do
+    /bin/umount "$mp" 2>/dev/null || true
+done
+
+# Step 4: remove leftover avrunner-* directories
+# Use rm -rf only as last resort — try rmdir first to catch
+# directories that still have active mounts (rmdir will fail).
+for pfx in $PREFIXES; do
+    for dir in "${pfx}"*; do
+        [ -d "$dir" ] || continue
+        is_skipped "$dir" && continue
+        # Try rmdir recursively (safe — only removes empty dirs).
+        find "$dir" -depth -type d -exec rmdir {} + 2>/dev/null
+        # If the top-level dir still exists, force-remove it.
+        [ -d "$dir" ] && rm -rf "$dir"
+    done
+done
+
+# Step 5: remove leftover avrunner-meta-* files (BitLocker key protector IDs)
+for pfx in /run/avrunner/ /tmp/; do
+    for f in "${pfx}"avrunner-meta-*; do
+        [ -f "$f" ] && rm -f "$f"
+    done
+done
+
+exit 0

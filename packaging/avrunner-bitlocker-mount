@@ -1,0 +1,174 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+export LC_ALL=C
+# avrunner-bitlocker-mount — privileged BitLocker mount helper
+#
+# Called by avrunner via a single pkexec invocation so the user only
+# sees one authentication dialog for the entire mount sequence.
+#
+# Usage:
+#   avrunner-bitlocker-mount <device> <recovery-key> <dislocker-dir>
+#                            <loop-dev> <ntfs-dir> <log-file>
+#
+# Steps performed as root:
+#   1. dislocker -V <device> -p<key> -l <log-file> -- <dislocker-dir>
+#   2. losetup <loop-dev> <dislocker-dir>/dislocker-file
+#   3. detect the decrypted filesystem (blkid) and mount it read-only —
+#      NTFS (ntfs3/ntfs-3g), exFAT or FAT/VFAT; BitLocker To Go volumes are
+#      not always NTFS.
+#
+# Exit codes:
+#   0  success
+#   1  wrong number of arguments
+#   2  dislocker not found
+#   3  dislocker failed
+#   4  losetup failed
+#   5  mount failed
+#   6  decrypted filesystem is not supported
+#
+# This script is installed to /usr/lib/avrunner/ and listed as the sole
+# exec.path in the de.ct.avrunner.bitlocker-mount Polkit action.  It must
+# be owned by root:root and not writable by others.
+
+set -e
+
+if [ "$#" -lt 6 ]; then
+    echo "Usage: avrunner-bitlocker-mount <device> <key> <dislocker-dir> <loop-dev> <ntfs-dir> <log-file> [--driver ntfs3|ntfs-3g]" >&2
+    exit 1
+fi
+
+DEVICE="$1"
+KEY="$2"
+DISLOCKER_DIR="$3"
+LOOP_DEV="$4"
+NTFS_DIR="$5"
+LOG_FILE="$6"
+FORCE_DRIVER="auto"
+
+shift 6
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --driver) FORCE_DRIVER="$2"; shift 2 ;;
+        *)        shift ;;
+    esac
+done
+
+# Locate dislocker binary
+DISLOCKER_BIN=""
+for candidate in /usr/bin/dislocker-fuse /usr/sbin/dislocker-fuse \
+                 /usr/bin/dislocker      /usr/sbin/dislocker; do
+    if [ -x "$candidate" ]; then
+        DISLOCKER_BIN="$candidate"
+        break
+    fi
+done
+
+if [ -z "$DISLOCKER_BIN" ]; then
+    echo "dislocker not found in standard locations" >&2
+    exit 2
+fi
+
+# Step 1: unlock with dislocker.
+# Try read-write first so the NTFS layer can later be remounted read-write for
+# quarantine/cleaning.  A volume whose encryption is still in progress (device
+# encryption / EOW) cannot be opened read-write — dislocker aborts with "Cannot
+# parse volume header" — so fall back to read-only, which is enough to scan.
+run_dislocker() {
+    # "$@" is the decrypt method: -c (clear key), or -p<key> / -u<key>.
+    if "$DISLOCKER_BIN" -V "$DEVICE" "$@" -l "$LOG_FILE" -- "$DISLOCKER_DIR"; then
+        return 0
+    fi
+    echo "dislocker read-write open failed; retrying read-only" >&2
+    fusermount -u "$DISLOCKER_DIR" 2>/dev/null || true
+    "$DISLOCKER_BIN" -r -V "$DEVICE" "$@" -l "$LOG_FILE" -- "$DISLOCKER_DIR"
+}
+
+# An empty key means a "clear key" volume (Windows device encryption): the
+# plaintext VMK lives on the volume itself, so dislocker's clear-key method
+# (-c) unlocks it with no secret.  Otherwise determine the key type: recovery
+# keys are numeric with dashes (6 groups of 6 digits, e.g. 123456-789012-...)
+# or a plain 48-digit string; everything else is treated as a user password.
+if [ -z "$KEY" ]; then
+    run_dislocker -c || exit 3
+else
+    case "$KEY" in
+        [0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]-*)
+            # 123456-789012-345678-... (formatted recovery key)
+            KEY_FLAG="-p"
+            ;;
+        [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9])
+            # 48 digits without dashes (unformatted recovery key)
+            KEY_FLAG="-p"
+            ;;
+        *)
+            KEY_FLAG="-u"
+            ;;
+    esac
+
+    run_dislocker "${KEY_FLAG}${KEY}" || exit 3
+fi
+
+# Step 2: attach dislocker-file as loop device (rw so remount is possible later).
+# Allocate a device ourselves when the caller didn't reserve one: running as
+# root here we can always get one via `losetup --find --show` (race-free),
+# whereas an unprivileged `losetup -f` in the caller returns nothing on some
+# distros (observed on Debian Forky) — which used to abort the mount and, worse,
+# surface a misleading recovery-key prompt.
+if [ -n "$LOOP_DEV" ]; then
+    /sbin/losetup "$LOOP_DEV" "$DISLOCKER_DIR/dislocker-file" || exit 4
+else
+    LOOP_DEV=$(/sbin/losetup --find --show "$DISLOCKER_DIR/dislocker-file") || exit 4
+    [ -n "$LOOP_DEV" ] || exit 4
+fi
+
+# Step 3: detect the decrypted filesystem and mount it read-only.
+# BitLocker To Go on removable media may carry exFAT or FAT32, not just NTFS,
+# so probe the decrypted loop device rather than assuming NTFS (which used to
+# fail such volumes with a bare "mount failed").
+# noacl: ntfs3 — ignore WSL2 permissions; fmask/dmask present files
+# world-readable so the scanners can read them.
+detach_fail() { /sbin/losetup -d "$LOOP_DEV" 2>/dev/null || true; exit "$1"; }
+
+FS_TYPE=$(/sbin/blkid -o value -s TYPE "$LOOP_DEV" 2>/dev/null)
+
+case "$FS_TYPE" in
+    ntfs|"")
+        [ -z "$FS_TYPE" ] && \
+            echo "blkid could not identify the decrypted filesystem; trying NTFS" >&2
+        modprobe ntfs3 2>/dev/null || true
+        if [ "$FORCE_DRIVER" != "ntfs-3g" ]; then
+            MOUNT_ERR=$(/bin/mount -t ntfs3 -o ro,noatime,noacl "$LOOP_DEV" "$NTFS_DIR" 2>&1) && { echo "driver=ntfs3"; exit 0; }
+            # noacl is not supported on all kernel versions — retry without it.
+            MOUNT_ERR=$(/bin/mount -t ntfs3 -o ro,noatime "$LOOP_DEV" "$NTFS_DIR" 2>&1) && { echo "driver=ntfs3"; exit 0; }
+            echo "ntfs3 failed: $MOUNT_ERR" >&2
+            [ "$FORCE_DRIVER" = "ntfs3" ] && detach_fail 5
+        fi
+        if /bin/mount -t ntfs -o ro,noatime,noacl,fmask=0133,dmask=0022 "$LOOP_DEV" "$NTFS_DIR" 2>/dev/null; then
+            echo "driver=ntfs"; exit 0
+        elif command -v ntfs-3g >/dev/null 2>&1 && ntfs-3g -o ro,noatime,fmask=0133,dmask=0022 "$LOOP_DEV" "$NTFS_DIR" 2>/dev/null; then
+            echo "driver=ntfs-3g"; exit 0
+        fi
+        detach_fail 5
+        ;;
+    exfat)
+        modprobe exfat 2>/dev/null || true
+        MOUNT_ERR=$(/bin/mount -t exfat -o ro,noatime,iocharset=utf8,fmask=0133,dmask=0022 "$LOOP_DEV" "$NTFS_DIR" 2>&1) && { echo "driver=exfat"; exit 0; }
+        # FUSE fallback for kernels without the exfat driver.
+        if command -v mount.exfat-fuse >/dev/null 2>&1 && \
+           mount.exfat-fuse -o ro "$LOOP_DEV" "$NTFS_DIR" 2>/dev/null; then
+            echo "driver=exfat-fuse"; exit 0
+        fi
+        echo "exfat failed: $MOUNT_ERR" >&2
+        detach_fail 5
+        ;;
+    vfat|fat|msdos)
+        MOUNT_ERR=$(/bin/mount -t vfat -o ro,noatime,utf8=1,fmask=0133,dmask=0022 "$LOOP_DEV" "$NTFS_DIR" 2>&1) && { echo "driver=vfat"; exit 0; }
+        echo "vfat failed: $MOUNT_ERR" >&2
+        detach_fail 5
+        ;;
+    *)
+        echo "unsupported decrypted filesystem: $FS_TYPE" >&2
+        detach_fail 6
+        ;;
+esac

@@ -1,0 +1,48 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Emit an AppStream <releases> block from annotated git tags, newest first.
+#
+# One <release> per annotated tag; the tag message lines become <li> items
+# (a leading "- " or "* " marker is normalised away, blank lines dropped, and
+# the text is XML-escaped).  Lightweight tags are ignored.  A tag with no
+# message body yields a self-closed <release/> without description.  If there
+# are no annotated tags the output is empty, so the metainfo ships no releases.
+#
+# The output is meant to be inserted verbatim before </component> in the
+# metainfo template (see .gitlab-ci.yml).
+set -eu
+
+xml_escape() {
+    # Order matters: escape & first, then < and >.
+    sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'
+}
+
+# Annotated tags only (%(objecttype) == tag), newest version first.
+tags=$(git for-each-ref --sort=-version:refname \
+         --format='%(objecttype) %(refname:short)' refs/tags \
+       | awk '$1 == "tag" { print $2 }')
+
+[ -n "$tags" ] || exit 0
+
+printf '  <releases>\n'
+for tag in $tags; do
+    ver=${tag#v}
+    date=$(git for-each-ref --format='%(taggerdate:short)' "refs/tags/${tag}")
+
+    items=$(git tag -l --format='%(contents)' "$tag" \
+        | sed -e '/^-----BEGIN PGP/,$d' \
+              -e 's/^[[:space:]]*[-*][[:space:]]*//' \
+              -e '/^[[:space:]]*$/d' \
+        | xml_escape \
+        | sed -e 's|^|          <li>|' -e 's|$|</li>|')
+
+    if [ -n "$items" ]; then
+        printf '    <release version="%s" date="%s">\n' "$ver" "$date"
+        printf '      <description>\n        <ul>\n%s\n        </ul>\n      </description>\n' "$items"
+        printf '    </release>\n'
+    else
+        printf '    <release version="%s" date="%s"/>\n' "$ver" "$date"
+    fi
+done
+printf '  </releases>\n'

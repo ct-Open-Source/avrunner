@@ -1,0 +1,54 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+# avrunner-yara-scan — AVRunner "YARA" scanner shim.
+#
+# Scans <target> with every *.yar / *.yara rule found beneath the pattern root
+# (default /opt/yara-patterns; override with AVRUNNER_YARA_PATTERN_ROOT).  All
+# rule files are combined into a single compilation unit via a temporary
+# include index, so cross-file references resolve and the whole set is applied
+# in one recursive pass.  YARA's default "<rule> <path>" match lines are
+# printed on stdout for AVRunner to parse.
+#
+# Drop additional rule sources (git clones or loose .yar files) anywhere under
+# the pattern root and they are picked up automatically.  Note: rule files are
+# compiled together, so rule identifiers must be unique across all sources — a
+# collision makes YARA abort the scan (reported as a failed scan).
+#
+# Exit codes: 0 = scan completed (matches, if any, are on stdout); 1 = YARA
+# error (e.g. a rule failed to compile); 2 = bad/missing target; 3 = no rules.
+set -u
+
+PATTERN_ROOT="${AVRUNNER_YARA_PATTERN_ROOT:-/opt/yara-patterns}"
+
+target="${1:-}"
+if [ -z "$target" ]; then
+    echo "avrunner-yara-scan: no target path given" >&2
+    exit 2
+fi
+if [ ! -e "$target" ]; then
+    echo "avrunner-yara-scan: target does not exist: $target" >&2
+    exit 2
+fi
+if [ ! -d "$PATTERN_ROOT" ]; then
+    echo "avrunner-yara-scan: pattern root not found: $PATTERN_ROOT" >&2
+    exit 3
+fi
+
+index="$(mktemp "${TMPDIR:-/tmp}/avrunner-yara-XXXXXX.yar")"
+trap 'rm -f "$index"' EXIT
+
+count=0
+while IFS= read -r -d '' f; do
+    printf 'include "%s"\n' "$f" >> "$index"
+    count=$((count + 1))
+done < <(find "$PATTERN_ROOT" -type f \( -name '*.yar' -o -name '*.yara' \) -print0 2>/dev/null)
+
+if [ "$count" -eq 0 ]; then
+    echo "avrunner-yara-scan: no .yar/.yara rules under $PATTERN_ROOT" >&2
+    exit 3
+fi
+
+# -w: silence warnings (kept off AVRunner's parser); -r: recurse the target.
+yara -w -r "$index" "$target"
+exit $?

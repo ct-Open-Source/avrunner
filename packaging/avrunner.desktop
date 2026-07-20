@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Heise Medien GmbH & Co. KG
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[Desktop Entry]
+Name=AVRunner
+GenericName=Virus Scanner for Windows Drives
+GenericName[de]=Virenscanner für Windows-Datenträger
+Comment=Scan Windows drives for malware with several antivirus engines
+Comment[de]=Durchsucht Windows-Datenträger mit mehreren Virenscannern nach Schadsoftware
+Exec=avrunner
+Icon=avrunner
+Terminal=false
+Type=Application
+Categories=System;Security;Qt;KDE;
+Keywords=antivirus;virus;scan;clamav;security;
+Keywords[de]=Virenscanner;Virus;Schadsoftware;Malware;Windows;Sicherheit;
+StartupNotify=true
+# Tell Plasma's window manager which X/Wayland WMClass our windows
+# carry, so it can match the window to this .desktop entry and use
+# the right icon/name in the task switcher.  Qt sets WMClass from
+# argv[0]'s basename, which is 'avrunner' for our installed binary.
+StartupWMClass=avrunner
