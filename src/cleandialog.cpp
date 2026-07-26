@@ -75,7 +75,8 @@ public:
 
         if (role == Qt::DisplayRole) {
             switch (col) {
-            case ColFile:       return prettifyPath(e.filePath, m_volumeLabel);
+            // Per-path label (aggregated across volumes) — see ConsolidatedModel.
+            case ColFile:       return prettifyPath(e.filePath);
             case ColSignatures: return e.signatures;
             case ColScanners:   return e.scanners;
             case ColSize:

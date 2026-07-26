@@ -36,6 +36,12 @@ struct WindowsPartition {
     /// by probeBitLockerMeta().
     bool    bitlockerConverting { false };
 
+    /// Set by mountPartition() when a key-protected BitLocker volume reached the
+    /// mount path without a recovery key (e.g. after being re-routed from a
+    /// misclassified-as-NTFS plain mount).  Signals onMountFinished() to prompt
+    /// for the key instead of reporting a bare failure.
+    bool    bitlockerNeedsKey { false };
+
     /// Recovery Password Key Protector Identifiers from dislocker-metadata.
     QStringList keyProtectorIds;
 
@@ -214,6 +220,8 @@ public:
         QStringList keyProtectorIds;   ///< Recovery Password protector GUIDs
         bool        clearKey { false };///< volume carries a plaintext VMK
         bool        converting { false };///< conversion (EOW) still in progress
+        bool        isBitLocker { false };///< dislocker-metadata found FVE metadata
+                                          ///< (true even with no recovery protector)
     };
 
     /// Probe a BitLocker volume's metadata (clear-key state + recovery-password

@@ -278,8 +278,23 @@ static QString blkidField(const QString &device, const QString &field)
 
 static bool looksLikeBitLocker(const QString &devicePath)
 {
-    return blkidField(devicePath, QStringLiteral("TYPE"))
-               == QLatin1String("BitLocker");
+    const QString type = blkidField(devicePath, QStringLiteral("TYPE"));
+    if (type.isEmpty()) {
+        // `blkid -p` probes the raw device, which needs root (or the disk
+        // group).  Unprivileged it returns nothing, so this fallback cannot
+        // correct a udev misclassification — detection then rests solely on
+        // lsblk's udev-provided FSTYPE.  Log it once so a later mount failure
+        // can be traced back to here.
+        static bool warned = false;
+        if (!warned) {
+            warned = true;
+            qCWarning(lcMount)
+                << "Unprivileged blkid probe returned nothing for" << devicePath
+                << "- BitLocker detection relies on udev/lsblk alone";
+        }
+        return false;
+    }
+    return type == QLatin1String("BitLocker");
 }
 
 // ── PartitionScanWorker ───────────────────────────────────────────────────────
@@ -502,8 +517,15 @@ void MountManager::mountPartition(const WindowsPartition &partition,
             return;
         }
         if (recoveryKey.trimmed().isEmpty()) {
-            Q_EMIT mountFinished(partition, false,
-                i18n("No recovery key provided for %1.", partition.displayName()));
+            // Key-protected volume with no key yet.  This happens for volumes
+            // re-routed here after a misclassified plain mount (the key dialog
+            // was never shown).  Don't fail outright — flag it so the GUI
+            // prompts for the recovery key, exactly like the clear-key fallback.
+            WindowsPartition needsKey = partition;
+            needsKey.bitlockerNeedsKey = true;
+            Q_EMIT mountFinished(needsKey, false,
+                i18n("%1 needs a BitLocker recovery key.",
+                     partition.displayName()));
             return;
         }
         // Cache the key immediately so the dialog can pre-fill it on retry,
@@ -604,6 +626,36 @@ void MountManager::mountPartition(const WindowsPartition &partition,
             Q_EMIT mountFinished(mounted, true, msg);
         } else {
             QDir(base).removeRecursively();
+            // A plain NTFS mount can only fail like this if the volume is not
+            // actually plain NTFS.  The most common cause is a BitLocker volume
+            // that udev/lsblk (and even root blkid) classified as ntfs — a
+            // suspended volume, a reconstructed "NTFS" BitLocker header, or a
+            // To-Go discovery header; such a volume still shows a label, which a
+            // correctly detected BitLocker volume never does.  Ask the
+            // authoritative source (dislocker-metadata, privileged) whether this
+            // is BitLocker, and if so re-route through dislocker instead of
+            // reporting a misleading "all mount attempts failed".
+            const BitLockerMeta meta = probeBitLockerMeta(partition);
+            if (meta.isBitLocker) {
+                qCWarning(lcMount)
+                    << "Plain mount failed but dislocker-metadata confirms"
+                    << partition.devicePath << "is BitLocker (udev reported"
+                    << partition.fstype << ")- re-routing to dislocker";
+                WindowsPartition fixed = partition;
+                fixed.isBitLocker         = true;
+                fixed.bitlockerClearKey   = meta.clearKey;
+                fixed.bitlockerConverting = meta.converting;
+                if (fixed.keyProtectorIds.isEmpty())
+                    fixed.keyProtectorIds = meta.keyProtectorIds;
+                for (WindowsPartition &known : m_partitions) {
+                    if (known.devicePath == fixed.devicePath) {
+                        known = fixed;
+                        break;
+                    }
+                }
+                mountPartition(fixed, cachedRecoveryKey(fixed.uuid));
+                return;
+            }
             Q_EMIT mountFinished(partition, false, err.isEmpty() ? out : err);
         }
     });
@@ -908,6 +960,13 @@ MountManager::probeBitLockerMeta(const WindowsPartition &partition)
     }
 
     const int exitCode = proc.exitCode();
+    // dislocker-metadata succeeds (0) or reports "no recovery protector" (4)
+    // only on a real BitLocker volume; it fails (3) on plain NTFS because there
+    // are no FVE metadata to read.  This is the authoritative discriminator —
+    // more reliable than any blkid signature, which BitLocker deliberately
+    // reconstructs as "NTFS" and which reads as ntfs once the volume is
+    // suspended/decrypted.
+    meta.isBitLocker = (exitCode == 0 || exitCode == 4);
     const QString errOut =
         QString::fromLocal8Bit(proc.readAllStandardError()).trimmed();
     qCInfo(lcMount) << "avrunner-bitlocker-metadata exit" << exitCode
@@ -1070,23 +1129,18 @@ void MountManager::mountBitLockerWithDislocker(const WindowsPartition &partition
     // ── Step 5: invoke the mount helper via a single pkexec ────────────
     // avrunner-bitlocker-mount runs dislocker, losetup and mount in one
     // root process — the user sees exactly ONE authentication dialog.
-    // Determine the free loop device first as a normal user (no root needed).
-    QProcess losetupF;
-    losetupF.start(QStringLiteral("/sbin/losetup"), { QStringLiteral("-f") });
-    losetupF.waitForFinished(5000);
-    const QString loopDev =
-        QString::fromLocal8Bit(losetupF.readAllStandardOutput()).trimmed();
-
-    // An unprivileged `losetup -f` returns nothing on some distros (observed
-    // on Debian Forky, where it needs root / /dev/loop-control).  That's fine:
-    // the root helper allocates a device itself when we pass an empty one, so
-    // don't abort here — doing so used to surface a misleading recovery-key
-    // prompt for a clear-key volume.
-    if (!loopDev.isEmpty())
-        qCInfo(lcMount) << "Reserved loop device:" << loopDev;
-    else
-        qCInfo(lcMount) << "No free loop device found unprivileged;"
-                        << "helper will allocate one as root";
+    //
+    // The loop device is deliberately left for the root helper to allocate via
+    // `losetup --find --show` (atomic find-and-attach).  We do NOT probe
+    // `losetup -f` here: it is unprivileged (returns nothing without the disk
+    // group), and — crucially — `-f` only reports the next free device without
+    // reserving it.  With several drives mounted back to back, two calls could
+    // hand out the same /dev/loopN before the first attach became visible, so
+    // the second helper hit "device busy" (exit 4).  That produced the
+    // order-dependent "one drive mounts, another fails" reports.  Passing an
+    // empty loopDev makes the (root) helper pick and attach a free device in
+    // one race-free step.
+    const QString loopDev;   // empty -> helper allocates race-free under root
 
     auto *mountProc = new QProcess(this);
     QStringList blArgs = {

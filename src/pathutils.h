@@ -6,6 +6,7 @@
 #include <QLocale>
 #include <QString>
 #include <QLatin1String>
+#include <QHash>
 
 namespace AVRunner {
 
@@ -83,6 +84,34 @@ inline void splitPartitionDirName(const QString &dirName,
 }
 
 /**
+ * @brief Display-only registry: device basename (e.g. "sdb3") → human label.
+ *
+ * prettifyPath() consults this when it must derive a label from a synthetic
+ * mount-dir name, so volumes whose label contains spaces/colons/dots (such as
+ * BitLocker BDE labels "X280 C: 17.11.2024") show their real label instead of
+ * the sanitised directory form ("X280_C__17_11_2024").  Populated on the GUI
+ * thread at scan start; read during model rendering.  Empty/missing entries
+ * fall back to the per-path extracted (sanitised) label.
+ */
+inline QHash<QString, QString> &volumeLabelRegistry()
+{
+    static QHash<QString, QString> registry;
+    return registry;
+}
+
+inline void registerVolumeLabel(const QString &device, const QString &label)
+{
+    if (device.isEmpty() || label.isEmpty())
+        return;
+    volumeLabelRegistry().insert(device.section(QLatin1Char('/'), -1), label);
+}
+
+inline void clearVolumeLabelRegistry()
+{
+    volumeLabelRegistry().clear();
+}
+
+/**
  * @brief Convert an internal scan path to a user-friendly display path.
  *
  * Strips the mount-point prefix up to and including "/ntfs/" and prepends
@@ -121,6 +150,11 @@ inline QString prettifyPath(const QString &fullPath,
         if (lastSlash >= 0) {
             QString dev;
             splitPartitionDirName(prefix.mid(lastSlash + 1), label, dev);
+            // Prefer the registered human label for this device over the
+            // sanitised form baked into the directory name.
+            const QString pretty = volumeLabelRegistry().value(dev);
+            if (!pretty.isEmpty())
+                label = pretty;
         }
     }
 

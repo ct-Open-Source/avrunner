@@ -176,6 +176,10 @@ public:
                 rows.append({ Section::Counts, i18n("Hardlink duplicates hidden"),
                               i18n("%1 files",
                                    QLocale().toString(rpt.prescanDedupHidden)) });
+            if (rpt.prescanEfsEncrypted > 0)
+                rows.append({ Section::Counts, i18n("EFS encrypted (not scannable)"),
+                              i18n("%1 files",
+                                   QLocale().toString(rpt.prescanEfsEncrypted)) });
         }
 
         if (rpt.preCountFiles >= 0) {
@@ -358,6 +362,7 @@ public:
         counts[QLatin1String("prescan_total")]       = rpt.prescanTotalFiles;
         counts[QLatin1String("prescan_excluded")]    = rpt.prescanExcluded;
         counts[QLatin1String("prescan_dedup_hidden")] = rpt.prescanDedupHidden;
+        counts[QLatin1String("prescan_efs_encrypted")] = rpt.prescanEfsEncrypted;
         counts[QLatin1String("scanned")]            = rpt.scannerScanned;
         counts[QLatin1String("contained_items")]     = rpt.scannerItems;
         counts[QLatin1String("file_monitor_count")]  = rpt.fileMonitorCount;

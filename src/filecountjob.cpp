@@ -125,6 +125,7 @@ void FileCountJob::start()
                 m_context->prescanTotalFiles
                 - m_context->prescanExcluded
                 - m_context->prescanDedupHidden
+                - m_context->prescanEfsEncrypted
                 + m_context->proxyAdsStreams;
             m_context->fileCount = reconstructed > 0 ? reconstructed : 0;
         }

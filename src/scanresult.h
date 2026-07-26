@@ -137,6 +137,7 @@ struct ScanReport {
     /// Hardlink paths hidden by --dedup-hardlinks during pre-scan.
     /// 0 if no proxy was active or --dedup-hardlinks was off.
     qint64 prescanDedupHidden { 0 };
+    qint64 prescanEfsEncrypted { 0 };
     int    scannerInfected{ -1 }; ///< Infected count from scanner summary
     int    avrunnerInfected { 0 };///< Infected findings collected by avrunner
     int    avrunnerSkipped  { 0 };///< Skipped findings collected by avrunner

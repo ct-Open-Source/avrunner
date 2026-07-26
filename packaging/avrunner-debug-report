@@ -120,8 +120,25 @@ fi
     echo
     echo "## findmnt"; findmnt 2>/dev/null || true
     echo
+    echo "## block device geometry (logical/physical sector size)"
+    # A mismatch here (e.g. a 4Kn drive) is a prime suspect for BitLocker/NTFS
+    # mount trouble, so surface it up front.
+    for q in /sys/block/*/queue/logical_block_size; do
+        [ -e "$q" ] || continue
+        dev=${q#/sys/block/}; dev=${dev%/queue/logical_block_size}
+        printf '%-12s logical=%s physical=%s\n' "$dev" \
+            "$(cat "$q" 2>/dev/null)" \
+            "$(cat "${q%logical_block_size}physical_block_size" 2>/dev/null)"
+    done
+    echo
+    echo "## dislocker"
+    echo "package: $(dpkg-query -W -f='${Version}' dislocker 2>/dev/null || echo 'not installed')"
+    for b in dislocker-fuse dislocker dislocker-metadata; do
+        echo "$b: $(command -v "$b" 2>/dev/null || echo 'not in PATH')"
+    done
+    echo
     echo "## relevant packages"
-    dpkg -l 2>/dev/null | grep -iE 'ntfs|fuse|clamav|avrunner' || true
+    dpkg -l 2>/dev/null | grep -iE 'ntfs|fuse|clamav|avrunner|dislocker' || true
 } > "$STAGE/system-info.txt" 2>&1
 
 # ── Privileged logs (dmesg + journalctl) for --scope full ─────────────────────
@@ -134,6 +151,8 @@ if [ "$SCOPE" = full ]; then
             || echo "(journal unavailable — authorisation declined or failed)" > "$STAGE/journal.txt"
         pkexec "$HELPER" backtrace > "$STAGE/coredump-backtrace.txt" 2>/dev/null \
             || echo "(coredump backtrace unavailable — authorisation declined or failed)" > "$STAGE/coredump-backtrace.txt"
+        pkexec "$HELPER" blockprobe > "$STAGE/bitlocker-info.txt" 2>/dev/null \
+            || echo "(BitLocker info unavailable — authorisation declined or failed)" > "$STAGE/bitlocker-info.txt"
     else
         echo "($HELPER not installed — dmesg/journal/backtrace skipped)" > "$STAGE/dmesg.txt"
     fi

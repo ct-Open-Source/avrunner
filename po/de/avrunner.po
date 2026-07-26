@@ -3089,3 +3089,15 @@ msgstr "Nicht aktualisiert"
 #: src/scanreportformatter.h
 msgid "0 (all source files excluded by the pre-filters)"
 msgstr "0 (alle Quelldateien von den Vorfiltern ausgeschlossen)"
+
+#: src/mountmanager.cpp
+msgid "%1 needs a BitLocker recovery key."
+msgstr "%1 benötigt einen BitLocker-Wiederherstellungsschlüssel."
+
+#: src/fuseproxyjob.cpp
+msgid "− %1 EFS encrypted (not scannable)"
+msgstr "− %1 EFS-verschlüsselt (nicht scanbar)"
+
+#: src/fuseproxyjob.cpp
+msgid "EFS encrypted (not scannable)"
+msgstr "EFS-verschlüsselt (nicht scanbar)"

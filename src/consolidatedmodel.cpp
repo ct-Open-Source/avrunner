@@ -66,7 +66,11 @@ QVariant ConsolidatedModel::data(const QModelIndex &index, int role) const
     if (role == Qt::DisplayRole) {
         switch (index.column()) {
         case ColFile:
-            return prettifyPath(r.filePath, m_volumeLabel);
+            // Per-path label: the consolidated view aggregates findings
+            // from multiple volumes, so each row must take its label from
+            // its own synthetic dir (avrunner-<label>-<dev>), not a single
+            // model-wide label (which mislabelled target 2 as target 1).
+            return prettifyPath(r.filePath);
         case ColSignatures:
             return QStringList(r.signatures.cbegin(), r.signatures.cend())
                        .join(QStringLiteral(", "));

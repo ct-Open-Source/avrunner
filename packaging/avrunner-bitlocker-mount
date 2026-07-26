@@ -14,9 +14,9 @@ export LC_ALL=C
 # Steps performed as root:
 #   1. dislocker -V <device> -p<key> -l <log-file> -- <dislocker-dir>
 #   2. losetup <loop-dev> <dislocker-dir>/dislocker-file
-#   3. detect the decrypted filesystem (blkid) and mount it read-only —
-#      NTFS (ntfs3/ntfs-3g), exFAT or FAT/VFAT; BitLocker To Go volumes are
-#      not always NTFS.
+#   3. mount the decrypted volume read-only, trying NTFS (ntfs3/ntfs-3g),
+#      then exFAT, then FAT/VFAT with an explicit -t per attempt.  No blkid
+#      type-probe first (it stalled on some devices).
 #
 # Exit codes:
 #   0  success
@@ -24,8 +24,7 @@ export LC_ALL=C
 #   2  dislocker not found
 #   3  dislocker failed
 #   4  losetup failed
-#   5  mount failed
-#   6  decrypted filesystem is not supported
+#   5  mount failed (no supported filesystem could be mounted)
 #
 # This script is installed to /usr/lib/avrunner/ and listed as the sole
 # exec.path in the de.ct.avrunner.bitlocker-mount Polkit action.  It must
@@ -122,53 +121,42 @@ else
     [ -n "$LOOP_DEV" ] || exit 4
 fi
 
-# Step 3: detect the decrypted filesystem and mount it read-only.
-# BitLocker To Go on removable media may carry exFAT or FAT32, not just NTFS,
-# so probe the decrypted loop device rather than assuming NTFS (which used to
-# fail such volumes with a bare "mount failed").
+# Step 3: mount the decrypted volume read-only.
+#
+# We deliberately do NOT probe the type with blkid on the decrypted loop first.
+# That probe (added for BitLocker To Go) reads many offsets of the
+# dislocker-backed loop and, on some devices (observed on 512/4096-sector
+# NVMe), stalled — hanging the whole mount before it began.  A BitLocker
+# system/data volume is NTFS; To Go media may be exFAT or FAT.  So just try the
+# types in order with an explicit -t (each guarded by a timeout) and take the
+# first that mounts — which is exactly what works when mounted by hand.
 # noacl: ntfs3 — ignore WSL2 permissions; fmask/dmask present files
 # world-readable so the scanners can read them.
 detach_fail() { /sbin/losetup -d "$LOOP_DEV" 2>/dev/null || true; exit "$1"; }
 
-FS_TYPE=$(/sbin/blkid -o value -s TYPE "$LOOP_DEV" 2>/dev/null)
+# Guard each attempt so a single wedged mount can't hang the helper forever.
+# Best-effort: a mount stuck in uninterruptible I/O may still resist SIGKILL.
+MT="timeout -k 5 30"
 
-case "$FS_TYPE" in
-    ntfs|"")
-        [ -z "$FS_TYPE" ] && \
-            echo "blkid could not identify the decrypted filesystem; trying NTFS" >&2
-        modprobe ntfs3 2>/dev/null || true
-        if [ "$FORCE_DRIVER" != "ntfs-3g" ]; then
-            MOUNT_ERR=$(/bin/mount -t ntfs3 -o ro,noatime,noacl "$LOOP_DEV" "$NTFS_DIR" 2>&1) && { echo "driver=ntfs3"; exit 0; }
-            # noacl is not supported on all kernel versions — retry without it.
-            MOUNT_ERR=$(/bin/mount -t ntfs3 -o ro,noatime "$LOOP_DEV" "$NTFS_DIR" 2>&1) && { echo "driver=ntfs3"; exit 0; }
-            echo "ntfs3 failed: $MOUNT_ERR" >&2
-            [ "$FORCE_DRIVER" = "ntfs3" ] && detach_fail 5
-        fi
-        if /bin/mount -t ntfs -o ro,noatime,noacl,fmask=0133,dmask=0022 "$LOOP_DEV" "$NTFS_DIR" 2>/dev/null; then
-            echo "driver=ntfs"; exit 0
-        elif command -v ntfs-3g >/dev/null 2>&1 && ntfs-3g -o ro,noatime,fmask=0133,dmask=0022 "$LOOP_DEV" "$NTFS_DIR" 2>/dev/null; then
-            echo "driver=ntfs-3g"; exit 0
-        fi
-        detach_fail 5
-        ;;
-    exfat)
-        modprobe exfat 2>/dev/null || true
-        MOUNT_ERR=$(/bin/mount -t exfat -o ro,noatime,iocharset=utf8,fmask=0133,dmask=0022 "$LOOP_DEV" "$NTFS_DIR" 2>&1) && { echo "driver=exfat"; exit 0; }
-        # FUSE fallback for kernels without the exfat driver.
-        if command -v mount.exfat-fuse >/dev/null 2>&1 && \
-           mount.exfat-fuse -o ro "$LOOP_DEV" "$NTFS_DIR" 2>/dev/null; then
-            echo "driver=exfat-fuse"; exit 0
-        fi
-        echo "exfat failed: $MOUNT_ERR" >&2
-        detach_fail 5
-        ;;
-    vfat|fat|msdos)
-        MOUNT_ERR=$(/bin/mount -t vfat -o ro,noatime,utf8=1,fmask=0133,dmask=0022 "$LOOP_DEV" "$NTFS_DIR" 2>&1) && { echo "driver=vfat"; exit 0; }
-        echo "vfat failed: $MOUNT_ERR" >&2
-        detach_fail 5
-        ;;
-    *)
-        echo "unsupported decrypted filesystem: $FS_TYPE" >&2
-        detach_fail 6
-        ;;
-esac
+# --- NTFS: the common case (BitLocker system/data volumes) ---
+modprobe ntfs3 2>/dev/null || true
+if [ "$FORCE_DRIVER" != "ntfs-3g" ]; then
+    $MT /bin/mount -t ntfs3 -o ro,noatime,noacl "$LOOP_DEV" "$NTFS_DIR" 2>/dev/null && { echo "driver=ntfs3"; exit 0; }
+    $MT /bin/mount -t ntfs3 -o ro,noatime         "$LOOP_DEV" "$NTFS_DIR" 2>/dev/null && { echo "driver=ntfs3"; exit 0; }
+    [ "$FORCE_DRIVER" = "ntfs3" ] && { echo "ntfs3 mount failed" >&2; detach_fail 5; }
+fi
+$MT /bin/mount -t ntfs -o ro,noatime,fmask=0133,dmask=0022 "$LOOP_DEV" "$NTFS_DIR" 2>/dev/null && { echo "driver=ntfs"; exit 0; }
+if command -v ntfs-3g >/dev/null 2>&1; then
+    $MT ntfs-3g -o ro,noatime,fmask=0133,dmask=0022 "$LOOP_DEV" "$NTFS_DIR" 2>/dev/null && { echo "driver=ntfs-3g"; exit 0; }
+fi
+
+# --- exFAT / FAT: BitLocker To Go on removable media ---
+modprobe exfat 2>/dev/null || true
+$MT /bin/mount -t exfat -o ro,noatime,iocharset=utf8,fmask=0133,dmask=0022 "$LOOP_DEV" "$NTFS_DIR" 2>/dev/null && { echo "driver=exfat"; exit 0; }
+if command -v mount.exfat-fuse >/dev/null 2>&1; then
+    $MT mount.exfat-fuse -o ro "$LOOP_DEV" "$NTFS_DIR" 2>/dev/null && { echo "driver=exfat-fuse"; exit 0; }
+fi
+$MT /bin/mount -t vfat -o ro,noatime,utf8=1,fmask=0133,dmask=0022 "$LOOP_DEV" "$NTFS_DIR" 2>/dev/null && { echo "driver=vfat"; exit 0; }
+
+echo "avrunner-bitlocker-mount: no supported filesystem could be mounted on $LOOP_DEV" >&2
+detach_fail 5

@@ -150,6 +150,7 @@ private Q_SLOTS:
         rpt.prescanTotalFiles  = m_context->prescanTotalFiles;
         rpt.prescanExcluded    = m_context->prescanExcluded;
         rpt.prescanDedupHidden = m_context->prescanDedupHidden;
+        rpt.prescanEfsEncrypted = m_context->prescanEfsEncrypted;
 
         // Remove our PID from the running-peers set.
         m_context->runningScannerPids.remove(m_session->profile().displayName);

@@ -29,5 +29,7 @@ Depends: libqt6core6t64 (>= 6.4) | libqt6core6 (>= 6.4),
  zip
 Recommends: clamav,
  ntfs-3g,
- seteset (>= 1.1.0)
+ seteset (>= 1.1.0),
+ avrunner-fuse-proxy (>= 0~git87.5d1be4b)
+Breaks: avrunner-fuse-proxy (<< 0~git87.5d1be4b)
 Installed-Size: @INSTALLED_SIZE@

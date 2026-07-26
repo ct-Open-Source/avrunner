@@ -52,7 +52,9 @@ QVariant SkippedModel::data(const QModelIndex &index, int role) const
     if (role == Qt::DisplayRole) {
         switch (index.column()) {
         case ColFile:
-            return prettifyPath(r.filePath, m_volumeLabel);
+            // Per-path label — see ConsolidatedModel: aggregated multi-
+            // volume view must not force one model-wide volume label.
+            return prettifyPath(r.filePath);
         case ColReason: {
             QStringList list(r.reasons.begin(), r.reasons.end());
             list.sort();

@@ -78,6 +78,7 @@ private:
     qint64           m_prescanTotalFiles { 0 }; ///< files field from prescan_done
     qint64           m_prescanExcluded { 0 };   ///< excluded field from prescan_done
     qint64           m_prescanDedupHidden { 0 }; ///< dedup_hidden field from prescan_done
+    qint64           m_efsEncrypted { 0 };       ///< efs_encrypted field from mount_ready
     /// expected_mount_files from mount_ready (proxy Stufe 9): the
     /// proxy's authoritative count of what `find -type f` through
     /// the mount would see, with all proxy-side filter layers

@@ -57,6 +57,10 @@ struct PipelineContext {
     /// achieves by collapsing same-inode paths in the mount view.
     qint64      prescanDedupHidden { 0 };
 
+    /// EFS-encrypted files hidden by the proxy on NTFS (efs_encrypted
+    /// from mount_ready).  Not scannable — read() returns raw ciphertext.
+    qint64      prescanEfsEncrypted { 0 };
+
     /// Authoritative count of what `find -type f` through the mount
     /// would see, as reported by the proxy in mount_ready.  Summed
     /// across all FuseProxyJobs.  This is the proxy's single source of

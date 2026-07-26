@@ -350,7 +350,7 @@ QString generateHtmlReport(
 
         out << "<tr>"
             << "<td style=\"text-align:center\">" << runCell << "</td>"
-            << "<td>" << prettifyPath(f.filePath, volumeLabel)
+            << "<td>" << prettifyPath(f.filePath)
                           .toHtmlEscaped() << "</td>"
             << "<td>" << signatures << "</td>"
             << "<td style=\"text-align:right\">"
@@ -418,7 +418,7 @@ QString generateHtmlReport(
         for (const ReportSkipped &s : skipped) {
             out << "<tr>";
             out << "<td>"
-                << prettifyPath(s.filePath, volumeLabel).toHtmlEscaped()
+                << prettifyPath(s.filePath).toHtmlEscaped()
                 << "</td>";
 
             // Reasons
@@ -522,7 +522,7 @@ QString generateHtmlReport(
                     << "\u2026</a></h3>\n<ul>\n";
                 for (int row : rows) {
                     out << "<li>"
-                        << prettifyPath(findings.at(row).filePath, volumeLabel)
+                        << prettifyPath(findings.at(row).filePath)
                                .toHtmlEscaped()
                         << "</li>\n";
                 }

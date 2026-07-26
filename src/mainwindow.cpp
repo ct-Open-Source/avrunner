@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "mainwindow.h"
+#include "pathutils.h"
 #include "uimetrics.h"
 #include "cleandialog.h"
 #include "scanjob.h"
@@ -916,8 +917,12 @@ void MainWindow::onScanPartitionsFinished(const QList<WindowsPartition> &partiti
                     i18n("Skipped %1.", p.displayName()), StatusContext::Mount);
                 break;
             case BitLockerDialog::Result::Cancel:
-                setGlobalStatus(i18n("Mount operation cancelled."), StatusContext::Mount);
-                return;   // stop processing further partitions
+                // Cancelling one drive's key prompt skips only that drive; the
+                // remaining selected partitions are still mounted.  (Use "Skip"
+                // and "Cancel" interchangeably here — both drop just this one.)
+                setGlobalStatus(
+                    i18n("Skipped %1.", p.displayName()), StatusContext::Mount);
+                break;
             }
         } else {
             m_mountManager.mountPartition(p);
@@ -935,13 +940,18 @@ void MainWindow::onMountFinished(const WindowsPartition &p,
         if (m_targetPanel)
             m_targetPanel->addMountedPartition(p);
     } else {
-        // A keyless (clear-key) BitLocker mount can fail when the volume
-        // carries a clear-key datum that does not actually decrypt it.  The
-        // metadata cannot predict this — only dislocker's real decryption can
-        // — so rather than just erroring out, fall back to asking for a key.
-        if (p.isBitLocker && p.bitlockerClearKey) {
+        // Two cases need a recovery-key prompt here rather than a bare error:
+        //  - a keyless (clear-key) mount whose clear-key datum did not actually
+        //    decrypt the volume (only dislocker's real attempt reveals this); or
+        //  - a key-protected volume that was re-routed to the BitLocker path
+        //    after a misclassified plain mount and so never saw the key dialog
+        //    (bitlockerNeedsKey).
+        // For a volume reached this way, cancelling the prompt skips only THIS
+        // drive — the surrounding batch loop has already moved on.
+        if (p.isBitLocker && (p.bitlockerClearKey || p.bitlockerNeedsKey)) {
             WindowsPartition kp = p;
             kp.bitlockerClearKey = false;   // take the keyed path; blocks re-entry
+            kp.bitlockerNeedsKey = false;
             if (kp.keyProtectorIds.isEmpty())
                 kp.keyProtectorIds = MountManager::fetchKeyProtectorIds(kp);
 
@@ -1753,7 +1763,13 @@ void MainWindow::onScanAll()
         m_orchestrator->setTargets(targets);
         const auto vi = m_targetPanel->volumeInfo();
         m_orchestrator->setVolumeInfo(vi.label, vi.uuid, vi.device);
-        m_orchestrator->setVolumeInfos(m_targetPanel->volumeInfos());
+        const auto vinfos = m_targetPanel->volumeInfos();
+        m_orchestrator->setVolumeInfos(vinfos);
+        // Register device→human-label so per-path prettifyPath() shows each
+        // volume's real label instead of the sanitised synthetic-dir form.
+        AVRunner::clearVolumeLabelRegistry();
+        for (const auto &v : vinfos)
+            AVRunner::registerVolumeLabel(v.device, v.label);
         const bool ntfs = std::any_of(targets.cbegin(), targets.cend(),
             [this](const QString &t) { return m_mountManager.isNtfsPath(t); });
         m_orchestrator->setHasNtfsTargets(ntfs);
@@ -2485,7 +2501,13 @@ void MainWindow::startScanForTab(ScannerTab *tab)
         m_orchestrator->setTargets(targets);
         const auto vi = m_targetPanel->volumeInfo();
         m_orchestrator->setVolumeInfo(vi.label, vi.uuid, vi.device);
-        m_orchestrator->setVolumeInfos(m_targetPanel->volumeInfos());
+        const auto vinfos = m_targetPanel->volumeInfos();
+        m_orchestrator->setVolumeInfos(vinfos);
+        // Register device→human-label so per-path prettifyPath() shows each
+        // volume's real label instead of the sanitised synthetic-dir form.
+        AVRunner::clearVolumeLabelRegistry();
+        for (const auto &v : vinfos)
+            AVRunner::registerVolumeLabel(v.device, v.label);
         const bool ntfs = std::any_of(targets.cbegin(), targets.cend(),
             [this](const QString &t) { return m_mountManager.isNtfsPath(t); });
         m_orchestrator->setHasNtfsTargets(ntfs);

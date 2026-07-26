@@ -661,6 +661,7 @@ void FuseProxyJob::parseProgressLine(const QByteArray &line)
         const qint64 totalFiles  = obj.value(QStringLiteral("files")).toInteger();
         const qint64 dedupHidden = obj.value(QStringLiteral("dedup_hidden")).toInteger();
         const qint64 excluded    = obj.value(QStringLiteral("excluded")).toInteger();
+        const qint64 efsEncrypted = obj.value(QStringLiteral("efs_encrypted")).toInteger();
         const qint64 expectedMountFiles =
             obj.value(QStringLiteral("expected_mount_files")).toInteger();
 
@@ -699,6 +700,10 @@ void FuseProxyJob::parseProgressLine(const QByteArray &line)
             m_prescanDedupHidden = dedupHidden;
         if (m_prescanExcluded == 0 && excluded > 0)
             m_prescanExcluded = excluded;
+        // efs_encrypted comes only from mount_ready (proxy Stufe 10), like
+        // ads_streams — overwrite without the "only if zero" guard.
+        if (efsEncrypted > 0)
+            m_efsEncrypted = efsEncrypted;
         if (m_expectedMountFiles == 0 && expectedMountFiles > 0)
             m_expectedMountFiles = expectedMountFiles;
 
@@ -710,6 +715,7 @@ void FuseProxyJob::parseProgressLine(const QByteArray &line)
             const qint64 computed = m_prescanTotalFiles
                                   - m_prescanExcluded
                                   - m_prescanDedupHidden
+                                  - m_efsEncrypted
                                   + m_adsStreams;
             if (computed != m_expectedMountFiles) {
                 qCWarning(lcFuseProxy)
@@ -719,6 +725,7 @@ void FuseProxyJob::parseProgressLine(const QByteArray &line)
                     << "(files=" << m_prescanTotalFiles
                     << ", excluded=" << m_prescanExcluded
                     << ", dedup_hidden=" << m_prescanDedupHidden
+                    << ", efs_encrypted=" << m_efsEncrypted
                     << ", ads_streams=" << m_adsStreams << ").  Using "
                        "expected_mount_files as authoritative.";
             }
@@ -733,6 +740,7 @@ void FuseProxyJob::parseProgressLine(const QByteArray &line)
         m_context->prescanTotalFiles += m_prescanTotalFiles;
         m_context->prescanExcluded += m_prescanExcluded;
         m_context->prescanDedupHidden += m_prescanDedupHidden;
+        m_context->prescanEfsEncrypted += m_efsEncrypted;
         m_context->expectedMountFiles += m_expectedMountFiles;
 
         m_mountReady = true;
@@ -790,6 +798,9 @@ void FuseProxyJob::parseProgressLine(const QByteArray &line)
             if (m_prescanDedupHidden > 0)
                 Q_EMIT activityNote(i18n("\u2212 %1 hardlink duplicates",
                                          QLocale().toString(m_prescanDedupHidden)));
+            if (m_efsEncrypted > 0)
+                Q_EMIT activityNote(i18n("\u2212 %1 EFS encrypted (not scannable)",
+                                         QLocale().toString(m_efsEncrypted)));
             if (m_prescanExcluded > 0)
                 Q_EMIT activityNote(i18n("\u2212 %1 excluded by filter",
                                          QLocale().toString(m_prescanExcluded)));

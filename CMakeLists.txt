@@ -205,6 +205,7 @@ install(PROGRAMS
     tools/check-skipped.sh
     tools/check-pathlengths.sh
     tools/check-coverage.sh
+    tools/list-efs-files.sh
     DESTINATION ${KDE_INSTALL_DATADIR}/avrunner/tools
 )
 

@@ -23,6 +23,7 @@ export LC_ALL=C
 #   0  success
 #   1  wrong number of arguments
 #   2  all mount attempts failed
+#   3  device is BitLocker-encrypted (caller should retry via dislocker)
 
 set -e
 
@@ -90,6 +91,25 @@ if [ "$FORCE_DRIVER" != "ntfs3" ]; then
     else
         ERRORS="${ERRORS}ntfs-3g: not installed\n"
     fi
+fi
+
+# Before reporting a generic failure: this runs as root, so a raw-device probe
+# works here — the caller's unprivileged `blkid -p` does not and silently
+# returns nothing.  udev/lsblk can classify a BitLocker volume as plain
+# ntfs/vfat (encryption still converting, To-Go discovery header, stale udev
+# data), in which case the caller routed it here by mistake.  Report that
+# distinctly so it can retry via dislocker instead of a bogus mount error.
+BLKID=""
+for candidate in /sbin/blkid /usr/sbin/blkid /bin/blkid /usr/bin/blkid; do
+    if [ -x "$candidate" ]; then
+        BLKID="$candidate"
+        break
+    fi
+done
+if [ -n "$BLKID" ] \
+   && [ "$("$BLKID" -p -o value -s TYPE "$DEVICE" 2>/dev/null)" = "BitLocker" ]; then
+    echo "avrunner-ntfs-mount: $DEVICE is BitLocker-encrypted, not plain NTFS" >&2
+    exit 3
 fi
 
 printf "avrunner-ntfs-mount: all mount attempts failed for %s\n" "$DEVICE" >&2

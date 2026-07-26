@@ -47,7 +47,11 @@ QVariant ResultModel::data(const QModelIndex &index, int role) const
 
     if (role == Qt::DisplayRole) {
         switch (index.column()) {
-        case ColFile:      return prettifyPath(localPath(f.file), m_volumeLabel);
+        // Per-path label: a scanner tab scans ALL targets, so this view is a
+        // multi-volume aggregate too — take each row's label from its own
+        // synthetic dir instead of one session-wide label (which showed
+        // target 2's findings under target 1's name).
+        case ColFile:      return prettifyPath(localPath(f.file));
         case ColSignature:
             return f.type == ScanFinding::Type::Skipped
                 ? f.skipReason : f.signature;

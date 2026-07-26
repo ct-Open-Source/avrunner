@@ -33,8 +33,30 @@ case "${1:-}" in
             echo "(coredumpctl not available — no systemd-coredump backtrace)"
         fi
         ;;
+    blockprobe)
+        # BitLocker volume metadata summary for every detected BitLocker
+        # partition.  SAFE lines only (encryption type / state / version /
+        # sector size / clear-key) — never nonces, MACs, payloads, GUIDs or any
+        # key material.  Each read is wrapped in timeout so a wedged device
+        # (the very failure we diagnose) can't hang the report.  dislocker-
+        # metadata needs no key; it only reads the FVE metadata.
+        if ! command -v dislocker-metadata >/dev/null 2>&1; then
+            echo "(dislocker-metadata not found — cannot summarise BitLocker volumes)"
+            exit 0
+        fi
+        lsblk -rno NAME,TYPE 2>/dev/null | awk '$2=="part"{print $1}' | while read -r name; do
+            dev="/dev/$name"
+            t=$(timeout 10 blkid -p -o value -s TYPE "$dev" 2>/dev/null || true)
+            [ "$t" = BitLocker ] || continue
+            echo "=== $dev ==="
+            timeout 20 dislocker-metadata -V "$dev" 2>/dev/null \
+                | grep -E 'BitLocker metadata|Version:|Current state:|Next state:|Encryption Type:|conversion region|Sector size|clear key|Encrypted volume size' \
+                || echo "(no dislocker-metadata summary — timed out or failed)"
+            echo
+        done
+        ;;
     *)
-        echo "usage: avrunner-debug-collect dmesg|journal|backtrace" >&2
+        echo "usage: avrunner-debug-collect dmesg|journal|backtrace|blockprobe" >&2
         exit 2
         ;;
 esac
