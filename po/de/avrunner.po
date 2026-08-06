@@ -3101,3 +3101,81 @@ msgstr "− %1 EFS-verschlüsselt (nicht scanbar)"
 #: src/fuseproxyjob.cpp
 msgid "EFS encrypted (not scannable)"
 msgstr "EFS-verschlüsselt (nicht scanbar)"
+
+#: src/resourcewarningformatter.h src/scannertab.cpp
+msgid "Low swap space: %1% used, %2 free"
+msgstr "Wenig Auslagerungsspeicher: %1% belegt, %2 frei"
+
+#: src/resourcewarningformatter.h src/scannertab.cpp
+msgid "Memory under pressure: stalled %1% of the time (the system is starting to run out of memory)"
+msgstr "Speicher unter Druck: %1% der Zeit blockiert (dem System geht der Speicher aus)"
+
+#: src/resourcewarningformatter.h src/scannertab.cpp
+msgid "Tip: reduce 'Maximum file size' in Scan Options, or disable archive scanning, to lower memory use."
+msgstr "Tipp: 'Maximale Dateigröße' in den Scanoptionen verringern oder Archivscan deaktivieren, um den Speicherbedarf zu senken."
+
+#: src/resourcewarningformatter.h src/scannertab.cpp
+msgid "swap space"
+msgstr "Auslagerungsspeicher"
+
+#: src/resourcewarningformatter.h src/scannertab.cpp
+msgid "Swap is %1% full — only %2 left.\n\nWhen swap is exhausted the kernel starts killing processes (out-of-memory), which can abort a scanner mid-run. It is strongly recommended to stop the scan now."
+msgstr "Der Auslagerungsspeicher ist zu %1% belegt — nur noch %2 frei.\n\nIst er erschöpft, beginnt der Kernel, Prozesse zu beenden (Out-of-Memory), was einen Scanner mitten im Lauf abbrechen kann. Es wird dringend empfohlen, den Scan jetzt zu stoppen."
+
+#: src/resourcewarningformatter.h src/scannertab.cpp
+msgid "Critical: swap %1% full (%2 free)"
+msgstr "Kritisch: Auslagerungsspeicher zu %1% belegt (%2 frei)"
+
+#: src/resourcewarningformatter.h src/scannertab.cpp
+msgid "memory"
+msgstr "Speicher"
+
+#: src/resourcewarningformatter.h src/scannertab.cpp
+msgid "The system is stalled waiting for memory %1% of the time (thrashing).\n\nScans have nearly stopped making progress and an out-of-memory kill is likely. It is strongly recommended to stop the scan now."
+msgstr "Das System steht %1% der Zeit blockiert auf Speicher (Thrashing).\n\nDie Scans kommen kaum noch voran und ein Out-of-Memory-Abschuss ist wahrscheinlich. Es wird dringend empfohlen, den Scan jetzt zu stoppen."
+
+#: src/resourcewarningformatter.h src/scannertab.cpp
+msgid "Critical: memory pressure %1% (system thrashing)"
+msgstr "Kritisch: Speicherdruck %1% (System am Thrashing)"
+
+#: src/htmlreportgenerator.cpp
+msgid " — aborted (partial results)"
+msgstr " — abgebrochen (Teilergebnis)"
+
+#: src/htmlreportgenerator.cpp
+msgid " — crashed (partial results)"
+msgstr " — abgestürzt (Teilergebnis)"
+
+#: src/targetlistwidget.cpp:533
+msgid ""
+"AVRunner can mount Windows drives and use local filesystem paths as scan "
+"targets. The address entered is a URL-style location (for example smb://, "
+"http:// or sftp://) and cannot be used as a scan target.\n"
+"\n"
+"To scan a network share, for example, it must first be mounted into the "
+"Linux filesystem tree; it can then be selected here as a scan target."
+msgstr ""
+"AVRunner kann Windows-Laufwerke einbinden und lokale Dateisystempfade als "
+"Scanziel verwenden. Die eingegebene Adresse ist eine URL-artige Angabe "
+"(zum Beispiel smb://, http:// oder sftp://) und kann nicht als Scanziel "
+"verarbeitet werden.\n"
+"\n"
+"Um beispielsweise eine Netzwerkfreigabe zu scannen, muss diese zunächst in "
+"den Linux-Dateibaum eingehängt werden und kann dann hier als Scanziel "
+"ausgewählt werden."
+
+#: src/targetlistwidget.cpp:540
+msgid "Scan Target Format Not Supported"
+msgstr "Format für Scanziel nicht unterstützt"
+
+#: src/mainwindow.cpp:0
+msgid "Scan in Progress"
+msgstr "Scan läuft"
+
+#: src/mainwindow.cpp:0
+msgid ""
+"A scan is currently running. The new scanner configuration has been saved "
+"and will take effect once the scan finishes."
+msgstr ""
+"Derzeit läuft ein Scan. Die neue Scanner-Konfiguration wurde gespeichert "
+"und wird wirksam, sobald der Scan abgeschlossen ist."

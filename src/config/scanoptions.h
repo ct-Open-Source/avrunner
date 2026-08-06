@@ -41,6 +41,7 @@ struct ScanOptions {
 
     // ── Debug / QA options ─────────────────────────────────────────────
     bool logFileList { false };     ///< Log all enumerated and accessed files for diff
+    bool disableHashing { false };  ///< Skip all SHA-256 hashing ([Debug] DisableHashing)
 };
 
 } // namespace AVRunner

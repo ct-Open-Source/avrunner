@@ -3,31 +3,33 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # avrunner-yara-scan — AVRunner "YARA" scanner shim.
 #
-# Scans <target> with every *.yar / *.yara rule found beneath the pattern root
+# Scans each <target> — one or more, passed as positional arguments — with
+# every *.yar / *.yara rule found beneath the pattern root
 # (default /opt/yara-patterns; override with AVRUNNER_YARA_PATTERN_ROOT).  All
 # rule files are combined into a single compilation unit via a temporary
 # include index, so cross-file references resolve and the whole set is applied
-# in one recursive pass.  YARA's default "<rule> <path>" match lines are
-# printed on stdout for AVRunner to parse.
+# in one recursive pass.  YARA scans a single target per invocation, so the
+# rule set is compiled once and YARA is then run once per target.  YARA's
+# default "<rule> <path>" match lines are printed on stdout for AVRunner to
+# parse.
 #
 # Drop additional rule sources (git clones or loose .yar files) anywhere under
 # the pattern root and they are picked up automatically.  Note: rule files are
 # compiled together, so rule identifiers must be unique across all sources — a
 # collision makes YARA abort the scan (reported as a failed scan).
 #
-# Exit codes: 0 = scan completed (matches, if any, are on stdout); 1 = YARA
-# error (e.g. a rule failed to compile); 2 = bad/missing target; 3 = no rules.
+# Exit codes (worst outcome across all targets wins): 0 = scan completed
+# (matches, if any, are on stdout); 1 = YARA error (e.g. a rule failed to
+# compile); 2 = bad/missing target; 3 = no rules.
 set -u
 
 PATTERN_ROOT="${AVRUNNER_YARA_PATTERN_ROOT:-/opt/yara-patterns}"
 
-target="${1:-}"
-if [ -z "$target" ]; then
+# One or more target paths are passed as positional arguments.  Each target's
+# existence is checked in the scan loop below; here we only require that at
+# least one was given and that the rule root exists.
+if [ "$#" -eq 0 ]; then
     echo "avrunner-yara-scan: no target path given" >&2
-    exit 2
-fi
-if [ ! -e "$target" ]; then
-    echo "avrunner-yara-scan: target does not exist: $target" >&2
     exit 2
 fi
 if [ ! -d "$PATTERN_ROOT" ]; then
@@ -49,6 +51,31 @@ if [ "$count" -eq 0 ]; then
     exit 3
 fi
 
-# -w: silence warnings (kept off AVRunner's parser); -r: recurse the target.
-yara -w -r "$index" "$target"
-exit $?
+# Scan every target given.  YARA takes a single target per invocation, so we
+# run it once per positional argument, reusing the one compiled rule index.
+# All match lines flow to stdout for AVRunner's line-based parser; the file-open
+# counter follows the shim's process tree (MonitorPidTree=true), so each yara
+# child is counted.  -w: silence warnings (kept off the parser); -r: recurse.
+yara_error=0
+bad_target=0
+for target in "$@"; do
+    if [ ! -e "$target" ]; then
+        echo "avrunner-yara-scan: target does not exist: $target" >&2
+        bad_target=1
+        continue
+    fi
+    yara -w -r "$index" "$target"
+    rc=$?
+    [ "$rc" -ne 0 ] && yara_error=1
+done
+
+# Aggregate the worst outcome: a real YARA error dominates a bad target, which
+# in turn dominates a clean run.  (AVRunner maps every non-zero exit to a
+# failed scan, so the exact value is mainly for the log/diagnostics.)
+if [ "$yara_error" -ne 0 ]; then
+    exit 1
+fi
+if [ "$bad_target" -ne 0 ]; then
+    exit 2
+fi
+exit 0

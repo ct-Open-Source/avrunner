@@ -130,6 +130,11 @@ ScanSession::ScanSession(const ScannerProfile &profile,
     connect(&m_pollTimer, &QTimer::timeout,
             this, &ScanSession::pollSignatureChange);
 
+    // Watchdog on the update process itself (see onUpdateProcessTimeout).
+    m_updateProcessTimer.setSingleShot(true);
+    connect(&m_updateProcessTimer, &QTimer::timeout,
+            this, &ScanSession::onUpdateProcessTimeout);
+
     // ── Track filemon count ───────────────────────────────────────────────
     connect(&m_controller, &ProcessController::scanProgress,
             this, [this](qint64 scannedCount, qint64 /*totalCount*/) {
@@ -232,6 +237,7 @@ void ScanSession::startUpdate()
     // across the various exit-code conventions and async daemon lag).
     m_updateRunStartedAt        = QDateTime::currentDateTime();
     m_updateToolReportedNoChange = false;
+    m_updateToolReportedSuccess  = false;
     m_lastUpdateExitCode        = 0;
     m_updateAborting            = false;
     m_updatePollingActive       = false;
@@ -255,6 +261,12 @@ void ScanSession::startUpdate()
     }
 
     m_controller.startUpdate();
+
+    // Arm the update-process watchdog: if atlantctl/upd/freshclam/... hangs
+    // and never returns, onUpdateProcessTimeout() aborts it instead of leaving
+    // the run stuck forever (0 disables it — previous behaviour).
+    if (m_profile.updateProcessTimeoutSeconds > 0)
+        m_updateProcessTimer.start(m_profile.updateProcessTimeoutSeconds * 1000);
 }
 
 void ScanSession::reportUpdateOutcome(AVRunner::UpdateOutcome outcome)
@@ -489,6 +501,11 @@ void ScanSession::onProcessFinished(int exitCode, QProcess::ExitStatus exitStatu
     const bool wasUpdate =
         (m_controller.runMode() == ProcessController::RunMode::Update);
 
+    // The update process returned (normally or via kill) — the watchdog has
+    // done its job or is no longer needed.  Harmless if already stopped.
+    if (wasUpdate)
+        m_updateProcessTimer.stop();
+
     if (m_aggregator.isActive()) {
         ScanResult::State state;
         if (m_userAborted)
@@ -543,6 +560,23 @@ void ScanSession::onLineParsed(const QString &rawLine, const QJsonObject &parsed
             qCInfo(lcSessionUpdate).noquote()
                 << "[" << m_profile.displayName << "]"
                 << "update tool reported 'already current' on output:"
+                << rawLine.trimmed();
+        }
+    }
+
+    // Likewise latch an authoritative "update succeeded" line (e.g. atlantctl's
+    // "product is now up-to-date"), so the poll can settle as Updated even if
+    // the on-disk date read lags behind the daemon.
+    if (m_controller.runMode() == ProcessController::RunMode::Update
+        && !m_updateToolReportedSuccess
+        && !m_profile.updateSucceededPattern.isEmpty()) {
+        const QRegularExpression re(m_profile.updateSucceededPattern,
+                                    QRegularExpression::CaseInsensitiveOption);
+        if (re.isValid() && re.match(rawLine).hasMatch()) {
+            m_updateToolReportedSuccess = true;
+            qCInfo(lcSessionUpdate).noquote()
+                << "[" << m_profile.displayName << "]"
+                << "update tool reported 'succeeded' on output:"
                 << rawLine.trimmed();
         }
     }
@@ -753,13 +787,21 @@ void ScanSession::pollSignatureChange()
         return;
     }
     if (m_pollAttempt >= kAttemptCount - 1) {
-        // Timed out without a fingerprint change.  If we did get readings,
-        // that means nothing was installed -> already current.  If we never
-        // got a single fingerprint (probe failing), we genuinely can't say.
+        // Timed out without a fingerprint change.  If the tool authoritatively
+        // reported success, trust it: the daemon just wrote the new signatures
+        // and our date read is only lagging -> Updated.  Otherwise, if we did
+        // get readings, nothing was installed -> already current; and if we
+        // never got a single fingerprint (probe failing), we can't say.
         const bool everRead = !m_currentFingerprint.isEmpty()
                            || !m_preUpdateFingerprint.isEmpty();
-        finishUpdatePolling(everRead ? UpdateOutcome::AlreadyCurrent
-                                     : UpdateOutcome::Unconfirmed);
+        UpdateOutcome outcome;
+        if (m_updateToolReportedSuccess)
+            outcome = UpdateOutcome::Updated;
+        else if (everRead)
+            outcome = UpdateOutcome::AlreadyCurrent;
+        else
+            outcome = UpdateOutcome::Unconfirmed;
+        finishUpdatePolling(outcome);
         return;
     }
 
@@ -791,6 +833,7 @@ void ScanSession::cancelUpdatePolling()
     // Suppress a poll that a just-killed update process would start in
     // onProcessFinished(), and stop one already in flight.
     m_updateAborting = true;
+    m_updateProcessTimer.stop();   // abort also cancels the process watchdog
     if (m_updatePollingActive) {
         m_updatePollingActive = false;
         m_pollTimer.stop();
@@ -798,6 +841,26 @@ void ScanSession::cancelUpdatePolling()
             << "[" << m_profile.displayName << "]"
             << "post-update poll cancelled (update aborted)";
     }
+}
+
+void ScanSession::onUpdateProcessTimeout()
+{
+    // The update tool has not returned within updateProcessTimeoutSeconds.
+    // Treat it as hung: abort it (suppress the poll and kill the update
+    // process — signalScannerProcess now targets the update binary) and
+    // report a failed update so the run settles instead of hanging forever.
+    if (m_controller.runMode() != ProcessController::RunMode::Update
+        || !m_controller.isRunning())
+        return;
+
+    qCWarning(lcSessionUpdate).noquote()
+        << "[" << m_profile.displayName << "]"
+        << "update process did not return within"
+        << m_profile.updateProcessTimeoutSeconds << "s — aborting";
+
+    cancelUpdatePolling();          // sets m_updateAborting, stops watchdog+poll
+    m_controller.stopProcess();     // SIGTERM → SIGKILL on the update process
+    reportUpdateOutcome(UpdateOutcome::Failed);
 }
 
 void ScanSession::onStallTimeout()

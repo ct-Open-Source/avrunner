@@ -60,15 +60,27 @@ ResultWidget::ResultWidget(QWidget *parent)
 ResultWidget::~ResultWidget()
 {
     LIFECYCLE_DTOR("ResultWidget");
-    m_hashPool->waitForDone(500);
+    // Signal cancellation before draining so in-flight jobs bail within one
+    // read chunk; ~QThreadPool then joins them quickly instead of blocking on
+    // a large file.
+    m_cancelHash->store(true, std::memory_order_relaxed);
+    m_hashPool->clear();
+    m_hashPool->waitForDone(2000);
 }
 
 void ResultWidget::cancelHashing()
 {
     if (!m_hashPool)
         return;
-    m_hashPool->clear();       // drop everything still queued
-    m_hashPool->waitForDone(); // let the in-flight jobs finish and close files
+    // Ask in-flight jobs to abort (checked between 256 KB chunks), drop the
+    // queued ones, then drain.  Because the jobs bail almost immediately this
+    // returns fast instead of freezing the GUI until a big file is hashed.
+    m_cancelHash->store(true, std::memory_order_relaxed);
+    m_hashPool->clear();
+    m_hashPool->waitForDone(2000);
+    // Hand out a fresh flag so a subsequent scan hashes normally.  Any job that
+    // somehow outlived the drain still holds (and honours) the old flag.
+    m_cancelHash = std::make_shared<std::atomic<bool>>(false);
 }
 
 void ResultWidget::connectAggregator(ResultAggregator *aggregator)
@@ -466,6 +478,9 @@ void ResultWidget::updateHeader()
 
 void ResultWidget::scheduleHashJob(int row, const QString &filePath)
 {
+    if (hashingDisabled())
+        return;
+
     // filePath may be a file:// URI (e.g. from ESET lslog output) or a plain
     // filesystem path (e.g. from ClamAV); convert to a local path first.
     const QString localPath = filePath.startsWith(QLatin1String("file://"))
@@ -478,7 +493,7 @@ void ResultWidget::scheduleHashJob(int row, const QString &filePath)
     // mounted ntfs-3g volume — which works at results-display time without the
     // FUSE proxy still running — and returns an em-dash for archive members
     // instead of failing.
-    scheduleFileHash(m_hashPool, this, localPath,
+    scheduleFileHash(m_hashPool, this, localPath, m_cancelHash,
                      [this, row](const HashResult &hr) {
         m_model->updateSha256(row, hr.sha256);
         if (hr.fileSize >= 0)

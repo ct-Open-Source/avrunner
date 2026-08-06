@@ -247,6 +247,9 @@ private Q_SLOTS:
     void onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus);
     void onStallTimeout();
     void onEscalationTimeout();
+    /// Watchdog: the update process ran past updateProcessTimeoutSeconds
+    /// without returning — abort it and report a failed update.
+    void onUpdateProcessTimeout();
 
     /// Matches the profile's UpdateAlreadyCurrentPattern on update output
     /// (latching m_updateToolReportedNoChange), then forwards as lineParsed.
@@ -306,8 +309,10 @@ private:
 
     // ── Update-confirmation poll state ────────────────────────────────────
     QTimer            m_pollTimer;                       ///< single-shot, reschedules
+    QTimer            m_updateProcessTimer;              ///< single-shot update-process watchdog
     QDateTime         m_updateRunStartedAt;              ///< wall-clock at startUpdate()
     bool              m_updateToolReportedNoChange { false };
+    bool              m_updateToolReportedSuccess { false };  ///< UpdateSucceededPattern matched
     bool              m_updatePollingActive { false };
     bool              m_updateAborting { false };
     int               m_lastUpdateExitCode { 0 };

@@ -23,7 +23,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -90,13 +92,6 @@ static void *closer_thread_func(void *arg)
     return NULL;
 }
 
-static void flush_deferred_fds(void)
-{
-    /* Wait for the closer thread to finish all pending fds. */
-    while (g_fd_ring_head != g_fd_ring_tail)
-        usleep(500);
-}
-
 static void on_signal(int sig)
 {
     (void)sig;
@@ -125,16 +120,20 @@ static void emit_count(const char *tag, uint64_t count)
     char buf[64];
     int len = snprintf(buf, sizeof(buf), "%s %llu\n", tag,
                        (unsigned long long)count);
-    if (len > 0)
-        (void)write(STDOUT_FILENO, buf, (size_t)len);
+    if (len > 0) {
+        ssize_t wr = write(STDOUT_FILENO, buf, (size_t)len);
+        (void)wr;  /* best-effort emit; nothing sensible to do on error */
+    }
 }
 
 static void emit_error(const char *msg)
 {
     char buf[256];
     int len = snprintf(buf, sizeof(buf), "ERROR %s\n", msg);
-    if (len > 0)
-        (void)write(STDOUT_FILENO, buf, (size_t)len);
+    if (len > 0) {
+        ssize_t wr = write(STDOUT_FILENO, buf, (size_t)len);
+        (void)wr;  /* best-effort emit; nothing sensible to do on error */
+    }
 }
 
 /* ── argument parsing ────────────────────────────────────────────────────── */
@@ -332,7 +331,8 @@ static void emit_file(const char *path)
     iov[1].iov_len  = strlen(path);
     iov[2].iov_base = (void *)"\n";
     iov[2].iov_len  = 1;
-    (void)writev(STDOUT_FILENO, iov, 3);
+    ssize_t wr = writev(STDOUT_FILENO, iov, 3);
+    (void)wr;  /* best-effort emit */
 }
 
 /* ── fanotify group setup ────────────────────────────────────────────────── */

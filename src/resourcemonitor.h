@@ -9,7 +9,8 @@
 namespace AVRunner {
 
 /**
- * @brief Monitors RAM, root-disk and tmpfs usage while a scan is running
+ * @brief Monitors RAM, swap, memory pressure, root-disk and tmpfs usage
+ *        while a scan is running
  *        and emits a warning signal when any of them gets tight.
  *
  * Each watched resource has a "warn" level (emit resourceLow once) and a
@@ -46,7 +47,7 @@ class ResourceMonitor : public QObject
     Q_OBJECT
 
 public:
-    enum class Resource { Ram, Disk, Tmpfs };
+    enum class Resource { Ram, Disk, Tmpfs, Swap, Pressure };
     Q_ENUM(Resource)
 
     enum class Level { Low, Critical };
@@ -61,6 +62,16 @@ public:
         // every tmpfs on the system in the default setup.
         int    tmpfsWarnPercent     = 80;
         int    tmpfsCriticalPercent = 95;
+        // Swap thresholds are percentages of SwapTotal (used%).
+        int    swapWarnPercent      = 80;
+        int    swapCriticalPercent  = 95;
+        // Memory-pressure thresholds are PSI "full avg10" percentages —
+        // the share of the last 10 s all tasks were stalled on memory.
+        // This is the earliest "running out of memory" signal; kept
+        // conservative so a brief allocation spike (a scanner loading its
+        // signature DB) doesn't false-alarm.  Tune in the field.
+        int    pressureWarnPercent     = 20;
+        int    pressureCriticalPercent = 50;
     };
 
     /// Construct with default thresholds.
@@ -122,7 +133,21 @@ public:
     /// when other tmpfs mounts were busy).
     static qint64 tmpfsAvailableBytes();
 
+    /// SwapFree / SwapTotal from /proc/meminfo, in bytes.  swapTotalBytes()
+    /// returns 0 when the system has no swap (SwapTotal: 0) so callers can
+    /// disable swap monitoring; both return -1 if /proc/meminfo is unreadable.
+    static qint64 freeSwapBytes();
+    static qint64 swapTotalBytes();
+
+    /// Memory-pressure "full avg10" from /proc/pressure/memory (PSI), in
+    /// centipercent (23.45 % -> 2345).  Returns -1 when PSI is unavailable
+    /// (kernel < 4.20 / CONFIG_PSI off).  Unlike the others, higher is worse.
+    static qint64 memoryPressureCentipercent();
+
 private:
+    /// Read a named /proc/meminfo field (e.g. "SwapFree:") in bytes, -1 if absent.
+    static qint64 meminfoFieldBytes(const char *field);
+
     Thresholds m_thresholds;
     QTimer     m_timer;
 
@@ -133,6 +158,10 @@ private:
     bool m_diskCriticalIssued { false };
     bool m_tmpfsWarnIssued    { false };
     bool m_tmpfsCritIssued    { false };
+    bool m_swapWarnIssued     { false };
+    bool m_swapCritIssued     { false };
+    bool m_pressureWarnIssued { false };
+    bool m_pressureCritIssued { false };
 };
 
 } // namespace AVRunner

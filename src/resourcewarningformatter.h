@@ -73,6 +73,19 @@ public:
                         percentUsed,
                         formatBytes(available));
         }
+        case ResourceMonitor::Resource::Swap: {
+            const qint64 total = ResourceMonitor::swapTotalBytes();
+            const int percentUsed = (total > 0)
+                ? static_cast<int>(100 - (available * 100 / total))
+                : 0;
+            return i18n("Low swap space: %1% used, %2 free",
+                        percentUsed, formatBytes(available));
+        }
+        case ResourceMonitor::Resource::Pressure:
+            // available is the PSI full-avg10 in centipercent.
+            return i18n("Memory under pressure: stalled %1% of the time "
+                        "(the system is starting to run out of memory)",
+                        static_cast<int>(available / 100));
         }
         return {};  // unreachable; silences the compiler
     }
@@ -99,6 +112,10 @@ public:
             return i18n("Tip: reduce 'Maximum file size' in Scan "
                         "Options, or disable archive scanning, to "
                         "lower the load on temporary storage.");
+        case ResourceMonitor::Resource::Swap:
+        case ResourceMonitor::Resource::Pressure:
+            return i18n("Tip: reduce 'Maximum file size' in Scan Options, "
+                        "or disable archive scanning, to lower memory use.");
         }
         return {};
     }

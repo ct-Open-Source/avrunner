@@ -67,6 +67,17 @@ struct ScannerProfile {
     /// Configured via UpdatePollTimeoutSeconds= in avrunnerrc.
     int updatePollTimeoutSeconds { 15 };
 
+    /// Hard watchdog on the update *process* itself: if the update tool does
+    /// not return within this many seconds, AVRunner aborts it (kills the
+    /// process and reports a failed update) instead of waiting forever.
+    /// Without this an update tool that hangs — e.g. atlantctl blocking on an
+    /// unresponsive Atlant daemon — leaves the run stuck with no timeout and
+    /// no working Stop.  The default is deliberately generous so a legitimate
+    /// slow download (freshclam on a slow mirror, ESET upd) is never killed
+    /// prematurely; lower it per scanner via UpdateProcessTimeoutSeconds= in
+    /// avrunnerrc.  0 disables the watchdog (previous behaviour).
+    int updateProcessTimeoutSeconds { 300 };
+
     /// Regex pattern that, if matched in the update tool's stdout/stderr,
     /// authoritatively tells AVRunner "the database was already current".
     /// When this fires, the post-update poll cycle is short-circuited
@@ -76,6 +87,18 @@ struct ScannerProfile {
     /// UpdateAlreadyCurrentPattern= in avrunnerrc.  Leave empty to
     /// fall back to the date-based poll heuristic.
     QString updateAlreadyCurrentPattern;
+
+    /// Regex pattern that, if matched in the update tool's stdout/stderr,
+    /// authoritatively tells AVRunner "an update just succeeded / new
+    /// signatures were installed" — as opposed to updateAlreadyCurrentPattern
+    /// ("nothing to do").  Example: atlantctl prints "product is now
+    /// up-to-date".  The post-update poll still runs to pick up the fresh
+    /// date, but if the date read lags behind the daemon and the poll would
+    /// otherwise time out as Unconfirmed, this promotes the outcome to Updated
+    /// (the tool already confirmed success).  Configured via
+    /// UpdateSucceededPattern= in avrunnerrc.  Leave empty to rely solely on
+    /// the date-based heuristic.
+    QString updateSucceededPattern;
     /// Signature database files whose mtime is used to determine how old
     /// the virus definitions are.  The newest mtime among all listed files
     /// is shown in the tab.  Configured via SignatureFiles= (comma-separated).

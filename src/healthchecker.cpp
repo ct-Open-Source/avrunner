@@ -11,10 +11,20 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTimer>
 
 namespace AVRunner {
 
 Q_LOGGING_CATEGORY(lcHealth, "avrunner.health")
+
+namespace {
+// The licence/service check reads a daemon status that is often briefly
+// unavailable during or right after a signature update.  Retry a few times
+// before declaring failure, so a transient window doesn't surface as a
+// spurious "licence failed".
+constexpr int kMaxLicenceAttempts   = 3;
+constexpr int kLicenceRetryDelayMs  = 3000;
+} // namespace
 
 // The EICAR test string — every AV scanner should detect this.
 // Stored as two halves to avoid triggering any local AV on the source file.
@@ -29,6 +39,7 @@ HealthChecker::HealthChecker(const ScannerProfile &profile, QObject *parent)
 void HealthChecker::start()
 {
     qCInfo(lcHealth) << m_profile.id << "health check starting";
+    m_licenceAttempt = 0;
 
     // ── Stage 1: Binary exists? ──────────────────────────────────────────
     // Resolve via PATH if not an absolute path.
@@ -108,18 +119,20 @@ void HealthChecker::runLicenceCheck()
         // Check exit code first — a non-zero exit always means failure,
         // even if the output accidentally matches the success pattern.
         if (exitCode != 0) {
-            complete(Status::LicenceFailed,
-                QStringLiteral("Licence/service check exited with code %1.\n%2")
-                    .arg(exitCode).arg(output.trimmed().left(300)));
+            retryOrFailLicence(
+                QStringLiteral("Licence/service check exited with code %1.")
+                    .arg(exitCode),
+                output);
             return;
         }
 
         if (!m_profile.healthCheckSuccessPattern.isEmpty()) {
             QRegularExpression re(m_profile.healthCheckSuccessPattern);
             if (!re.match(output).hasMatch()) {
-                complete(Status::LicenceFailed,
-                    QStringLiteral("Licence/service check did not match expected pattern.\n%1")
-                        .arg(output.trimmed().left(300)));
+                retryOrFailLicence(
+                    QStringLiteral("Licence/service check could not be "
+                                   "confirmed (unexpected status output)."),
+                    output);
                 return;
             }
         }
@@ -135,6 +148,27 @@ void HealthChecker::runLicenceCheck()
     });
 
     proc->start();
+}
+
+void HealthChecker::retryOrFailLicence(const QString &reason, const QString &rawOutput)
+{
+    qCWarning(lcHealth).noquote()
+        << m_profile.id << "licence check attempt" << (m_licenceAttempt + 1)
+        << "of" << kMaxLicenceAttempts << "failed:" << reason
+        << "| output:" << rawOutput.trimmed().left(300);
+
+    if (m_licenceAttempt + 1 < kMaxLicenceAttempts) {
+        ++m_licenceAttempt;
+        qCInfo(lcHealth) << m_profile.id << "retrying licence check in"
+                         << kLicenceRetryDelayMs << "ms";
+        QTimer::singleShot(kLicenceRetryDelayMs, this,
+                           &HealthChecker::runLicenceCheck);
+        return;
+    }
+
+    // Attempts exhausted — report a concise message; the raw tool output
+    // (often JSON) stays in the log rather than being shown to the user.
+    complete(Status::LicenceFailed, reason);
 }
 
 void HealthChecker::runEicarProbe()

@@ -37,6 +37,10 @@ void ResourceMonitor::start()
     m_diskCriticalIssued = false;
     m_tmpfsWarnIssued    = false;
     m_tmpfsCritIssued    = false;
+    m_swapWarnIssued     = false;
+    m_swapCritIssued     = false;
+    m_pressureWarnIssued = false;
+    m_pressureCritIssued = false;
 
     m_timer.start();
     // Run once immediately so we don't miss a pre-existing low condition.
@@ -138,6 +142,66 @@ void ResourceMonitor::onTimer()
         } else {
             m_tmpfsWarnIssued = false;
             m_tmpfsCritIssued = false;
+        }
+    }
+
+    // ── Swap ─────────────────────────────────────────────────────────────────
+    // Free swap is the last buffer before the OOM killer.  MemAvailable lags
+    // here: paging *frees* RAM, so the system keeps MemAvailable up while the
+    // real countdown runs on SwapFree.  Percent of SwapTotal, so the check is
+    // independent of swap size (zswap-backed swap is often small).
+    const qint64 swapTotal = swapTotalBytes();
+    const qint64 swapFree  = freeSwapBytes();
+    if (swapTotal > 0 && swapFree >= 0) {
+        const qint64 warnThresh = swapTotal *
+            (100 - m_thresholds.swapWarnPercent) / 100;
+        const qint64 critThresh = swapTotal *
+            (100 - m_thresholds.swapCriticalPercent) / 100;
+        if (swapFree < critThresh) {
+            if (!m_swapCritIssued) {
+                m_swapCritIssued = true;
+                m_swapWarnIssued = true;
+                Q_EMIT resourceCritical(Resource::Swap, swapFree, critThresh);
+            }
+        } else if (swapFree < warnThresh) {
+            if (!m_swapWarnIssued) {
+                m_swapWarnIssued = true;
+                Q_EMIT resourceLow(Resource::Swap, swapFree, warnThresh);
+            }
+            m_swapCritIssued = false;
+        } else {
+            m_swapWarnIssued = false;
+            m_swapCritIssued = false;
+        }
+    }
+
+    // ── Memory pressure (PSI) ────────────────────────────────────────────────
+    // Higher is worse, so the comparisons are inverted.  Measures memory
+    // starvation directly (time stalled on reclaim): catches thrashing that
+    // never exhausts SwapFree and fires regardless of whether RAM, zswap or the
+    // backing swap absorbs the load.  `available` carries the PSI full-avg10 in
+    // centipercent.
+    const qint64 psi = memoryPressureCentipercent();
+    if (psi >= 0) {
+        const qint64 warnThresh =
+            static_cast<qint64>(m_thresholds.pressureWarnPercent) * 100;
+        const qint64 critThresh =
+            static_cast<qint64>(m_thresholds.pressureCriticalPercent) * 100;
+        if (psi >= critThresh) {
+            if (!m_pressureCritIssued) {
+                m_pressureCritIssued = true;
+                m_pressureWarnIssued = true;
+                Q_EMIT resourceCritical(Resource::Pressure, psi, critThresh);
+            }
+        } else if (psi >= warnThresh) {
+            if (!m_pressureWarnIssued) {
+                m_pressureWarnIssued = true;
+                Q_EMIT resourceLow(Resource::Pressure, psi, warnThresh);
+            }
+            m_pressureCritIssued = false;
+        } else {
+            m_pressureWarnIssued = false;
+            m_pressureCritIssued = false;
         }
     }
 }
@@ -275,6 +339,64 @@ qint64 ResourceMonitor::tmpfsAvailableBytes()
     if (!info.isValid() || !info.isReady())
         return -1;
     return info.bytesAvailable();
+}
+
+qint64 ResourceMonitor::meminfoFieldBytes(const char *field)
+{
+    QFile f(QStringLiteral("/proc/meminfo"));
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+        return -1;
+    // See freeRamBytes(): /proc/meminfo reports st_size == 0, so drive the
+    // loop off readLine()'s own EOF (empty buffer), never atEnd().
+    for (;;) {
+        const QByteArray line = f.readLine();
+        if (line.isEmpty())
+            break;
+        if (!line.startsWith(field))
+            continue;
+        const QList<QByteArray> parts = line.simplified().split(' ');
+        if (parts.size() < 2)
+            return -1;
+        bool ok = false;
+        const qint64 kib = parts[1].toLongLong(&ok);
+        return ok ? kib * 1024 : -1;
+    }
+    return -1;
+}
+
+qint64 ResourceMonitor::freeSwapBytes()  { return meminfoFieldBytes("SwapFree:"); }
+qint64 ResourceMonitor::swapTotalBytes() { return meminfoFieldBytes("SwapTotal:"); }
+
+qint64 ResourceMonitor::memoryPressureCentipercent()
+{
+    // /proc/pressure/memory (PSI, kernel >= 4.20).  The "full" line's avg10 is
+    // the share of the last 10 s during which *all* non-idle tasks were stalled
+    // waiting on memory — the most direct "running out of memory" signal,
+    // independent of whether RAM, zswap or the backing swap absorbs it.
+    // Returned in centipercent (23.45 % -> 2345); -1 if PSI is unavailable.
+    QFile f(QStringLiteral("/proc/pressure/memory"));
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+        return -1;
+    for (;;) {
+        const QByteArray line = f.readLine();
+        if (line.isEmpty())
+            break;
+        if (!line.startsWith("full "))
+            continue;
+        // "full avg10=12.34 avg60=... avg300=... total=..."
+        const int idx = line.indexOf("avg10=");
+        if (idx < 0)
+            return -1;
+        const QByteArray rest = line.mid(idx + 6);
+        const int sp = rest.indexOf(' ');
+        const QByteArray num = (sp >= 0) ? rest.left(sp) : rest;
+        bool ok = false;
+        const double pct = num.toDouble(&ok);
+        if (!ok)
+            return -1;
+        return static_cast<qint64>(pct * 100.0 + 0.5);
+    }
+    return -1;
 }
 
 } // namespace AVRunner

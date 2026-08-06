@@ -9,6 +9,9 @@
 
 #include <QWidget>
 
+#include <atomic>
+#include <memory>
+
 QT_FORWARD_DECLARE_CLASS(QLabel)
 QT_FORWARD_DECLARE_CLASS(QTableView)
 QT_FORWARD_DECLARE_CLASS(QLineEdit)
@@ -80,6 +83,12 @@ protected:
     ResultModel            *m_model      { nullptr };
     ResultFilterProxy      *m_proxyModel { nullptr };
     QThreadPool            *m_hashPool   { nullptr };
+
+    // Cancellation flag for in-flight hash jobs.  Shared with the jobs so it
+    // outlives them even if this widget is destroyed mid-hash; replaced with a
+    // fresh flag after each cancelHashing() so the next scan hashes normally.
+    std::shared_ptr<std::atomic<bool>> m_cancelHash
+        { std::make_shared<std::atomic<bool>>(false) };
 
     // ── toolbar: category filter · text filter · status badge ──────────────
     QButtonGroup *m_filterGroup  { nullptr };

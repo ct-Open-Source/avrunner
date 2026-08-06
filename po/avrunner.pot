@@ -2609,3 +2609,27 @@ msgstr ""
 #: src/consolidatedwidget.cpp:0
 msgid "Review the findings in the <i>Overall results</i> tab. Use <i>Report</i> to export an HTML report, and <i>Clean</i> to rename infected files so they cannot be executed."
 msgstr ""
+
+#: src/targetlistwidget.cpp:0
+msgid ""
+"AVRunner can mount Windows drives and use local filesystem paths as scan "
+"targets. The address entered is a URL-style location (for example smb://, "
+"http:// or sftp://) and cannot be used as a scan target.\n"
+"\n"
+"To scan a network share, for example, it must first be mounted into the "
+"Linux filesystem tree; it can then be selected here as a scan target."
+msgstr ""
+
+#: src/targetlistwidget.cpp:0
+msgid "Scan Target Format Not Supported"
+msgstr ""
+
+#: src/mainwindow.cpp:0
+msgid "Scan in Progress"
+msgstr ""
+
+#: src/mainwindow.cpp:0
+msgid ""
+"A scan is currently running. The new scanner configuration has been saved "
+"and will take effect once the scan finishes."
+msgstr ""

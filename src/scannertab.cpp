@@ -715,6 +715,31 @@ void ScannerTab::onResourceCritical(ResourceMonitor::Resource res,
             percentUsed, formatBytes(available));
         critMsg = i18n("Critical: tmpfs %1% full (%2 free)",
                        percentUsed, formatBytes(available));
+    } else if (res == ResourceMonitor::Resource::Swap) {
+        const qint64 total = ResourceMonitor::swapTotalBytes();
+        const int percentUsed = (total > 0)
+            ? static_cast<int>(100 - (available * 100 / total))
+            : 0;
+        what = i18n("swap space");
+        detail = i18n(
+            "Swap is %1% full — only %2 left.\n\n"
+            "When swap is exhausted the kernel starts killing processes "
+            "(out-of-memory), which can abort a scanner mid-run. It is "
+            "strongly recommended to stop the scan now.",
+            percentUsed, formatBytes(available));
+        critMsg = i18n("Critical: swap %1% full (%2 free)",
+                       percentUsed, formatBytes(available));
+    } else if (res == ResourceMonitor::Resource::Pressure) {
+        const int pct = static_cast<int>(available / 100);
+        what = i18n("memory");
+        detail = i18n(
+            "The system is stalled waiting for memory %1% of the time "
+            "(thrashing).\n\nScans have nearly stopped making progress "
+            "and an out-of-memory kill is likely. It is strongly "
+            "recommended to stop the scan now.",
+            pct);
+        critMsg = i18n("Critical: memory pressure %1% (system thrashing)",
+                       pct);
     } else {
         const bool isRam = (res == ResourceMonitor::Resource::Ram);
         what = isRam ? i18n("RAM") : i18n("disk space on /");

@@ -74,23 +74,26 @@ ConsolidatedWidget::ConsolidatedWidget(QWidget *parent)
 ConsolidatedWidget::~ConsolidatedWidget()
 {
     LIFECYCLE_DTOR("ConsolidatedWidget");
-    m_hashPool->waitForDone(500);
+    m_cancelHash->store(true, std::memory_order_relaxed);
+    m_hashPool->clear();
+    m_hashPool->waitForDone(2000);
 }
 
 void ConsolidatedWidget::cancelHashing()
 {
     if (!m_hashPool)
         return;
+    m_cancelHash->store(true, std::memory_order_relaxed);
     m_hashPool->clear();
-    m_hashPool->waitForDone();
+    m_hashPool->waitForDone(2000);
+    m_cancelHash = std::make_shared<std::atomic<bool>>(false);
 }
 
 // ── public interface ──────────────────────────────────────────────────────────
 
-void ConsolidatedWidget::addFinding(const QString &scannerName,
+void ConsolidatedWidget::addFinding(const QString &scannerName, int runNumber,
                                      const ScanFinding &finding)
 {
-    const int runNumber = m_reports.size() + 1;
     const int prevCount = m_model->findingCount();
     m_model->addFinding(scannerName, runNumber, finding);
     const int newCount  = m_model->findingCount();
@@ -161,9 +164,11 @@ void ConsolidatedWidget::requestClear()
     onClearRequested();
 }
 
-void ConsolidatedWidget::addReport(const ScanReport &report)
+void ConsolidatedWidget::addReport(const ScanReport &report, int runNumber)
 {
-    m_reports.append(report);
+    ScanReport stamped = report;
+    stamped.runNumber = runNumber;   // authoritative, from the orchestrator index
+    m_reports.append(stamped);
 }
 
 // ── UI construction ───────────────────────────────────────────────────────────
@@ -715,9 +720,12 @@ void ConsolidatedWidget::onClearRequested()
 
 void ConsolidatedWidget::scheduleHashJob(int /*row*/, const QString &filePath)
 {
+    if (hashingDisabled())
+        return;
+
     ++m_hashTotal;
 
-    scheduleFileHash(m_hashPool, this, filePath,
+    scheduleFileHash(m_hashPool, this, filePath, m_cancelHash,
                      [this, filePath](const HashResult &hr) {
         if (hr.isError)
             qWarning("SHA-256: cannot hash '%s'", qPrintable(filePath));

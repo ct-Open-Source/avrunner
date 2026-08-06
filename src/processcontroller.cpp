@@ -304,9 +304,18 @@ bool ProcessController::signalScannerProcess(int signal)
 {
     const qint64 pid = m_process.processId();
 
-    if (m_profile.runAs == RunAs::None) {
+    // Target the process for the *current run mode*: an update runs the update
+    // binary under updateRunAs, a scan runs the scan binary under runAs.  Using
+    // the scan pair unconditionally is why stopping a hung update used to do
+    // nothing — the elevated pkill matched the scan binary, which wasn't even
+    // running during an update.
+    const bool    isUpdate = (m_runMode == RunMode::Update);
+    const RunAs   runAs    = isUpdate ? m_profile.updateRunAs : m_profile.runAs;
+    const QString binary   = isUpdate ? m_profile.updateBinary : m_profile.scanBinary;
+
+    if (runAs == RunAs::None) {
         if (pid <= 0) {
-            qCWarning(lcProc) << "signalScannerProcess: no scanner pid";
+            qCWarning(lcProc) << "signalScannerProcess: no process pid";
             return false;
         }
         if (::kill(static_cast<pid_t>(pid), signal) == 0) {
@@ -319,16 +328,25 @@ bool ProcessController::signalScannerProcess(int signal)
         return false;
     }
 
-    if (m_profile.scanBinary.isEmpty()) {
-        qCWarning(lcProc) << "signalScannerProcess: no scanBinary path";
+    if (binary.isEmpty()) {
+        qCWarning(lcProc) << "signalScannerProcess: no binary path for run mode";
         return false;
     }
+
+    // pkill -f matches the full command line.  For an update, append the update
+    // args so the pattern is specific — e.g. "atlantctl update" and NOT a
+    // concurrent "atlantctl status" health/date query that reuses the same
+    // binary.  For a scan the binary path alone is unique (unchanged behaviour).
+    QString pattern = binary;
+    if (isUpdate && !m_profile.updateArgs.isEmpty())
+        pattern += QLatin1Char(' ') + m_profile.updateArgs.join(QLatin1Char(' '));
+
     const QStringList args = {
         QStringLiteral("/usr/lib/avrunner/avrunner-run-as-root"),
         QStringLiteral("/usr/bin/pkill"),
         QStringLiteral("-") + QString::number(signal),
         QStringLiteral("-f"),
-        m_profile.scanBinary,
+        pattern,
     };
     qCDebug(lcProc).noquote()
         << "elevated kill via:" << QStringLiteral("pkexec")

@@ -10,6 +10,9 @@
 #include <QThreadPool>
 #include <Qt>
 
+#include <atomic>
+#include <memory>
+
 namespace AVRunner {
 
 /// Result of a file hash computation.
@@ -38,8 +41,27 @@ struct HashResult {
 ///      d) em-dash if all fail (not counted as error)
 ///
 /// @param filePath  Decoded file path (no file:// or URL encoding).
+/// @param cancel    Optional cancellation flag, polled between read chunks so
+///                  a large in-flight hash aborts promptly on shutdown/rescan.
+///                  When set, hashing stops early and the returned sha256 is
+///                  empty (the caller discards cancelled results).
 /// @return HashResult with sha256, fileSize, and error flag.
-[[nodiscard]] HashResult computeFileHash(const QString &filePath);
+[[nodiscard]] HashResult computeFileHash(const QString &filePath,
+                                         const std::atomic<bool> *cancel = nullptr);
+
+/// True if file hashing has been disabled for this run, via either:
+///   * the environment variable AVRUNNER_DISABLE_HASHING (evaluated once), or
+///   * the config option [Debug] DisableHashing, pushed in at scan start via
+///     setHashingDisabledByConfig().
+/// A debug switch: skips all SHA-256 computation so scans of huge/slow volumes
+/// don't spend CPU and I/O on hashing.  Both names share the DisableHashing
+/// stem (env var / config key).
+[[nodiscard]] bool hashingDisabled();
+
+/// Apply the [Debug] DisableHashing config value (read by AVConfig) to the
+/// hashing gate.  Called at scan start so hashutils stays free of any config
+/// dependency; combined with the AVRUNNER_DISABLE_HASHING env var by hashingDisabled().
+void setHashingDisabledByConfig(bool disabled);
 
 /// Hash @p filePath on @p pool and deliver the HashResult to @p onDone on the
 /// thread that owns @p context (a queued, cross-thread post-back).
@@ -48,15 +70,25 @@ struct HashResult {
 /// that the per-scanner, overall-results and overview widgets all share; each
 /// caller keeps its own model update and progress bookkeeping inside @p onDone.
 /// Because the post-back is delivered through @p context, it is silently
-/// dropped if @p context is destroyed first — but the caller must still drain
-/// its pool (clear() + waitForDone(), see the widgets' cancelHashing()) before
-/// destruction so no worker dereferences a dangling context.
+/// dropped if @p context is destroyed first.
+///
+/// @p cancel is a shared cancellation flag: setting it makes an in-flight hash
+/// abort within one read chunk, and its result is then discarded (no post-back).
+/// The job captures a copy of the shared_ptr, so the flag outlives the job even
+/// if @p context is destroyed while the job still runs — no dangling read.  The
+/// caller still drains its pool (clear() + waitForDone()) before destruction so
+/// no worker dereferences a dangling @p context.
 template <typename OnDone>
 void scheduleFileHash(QThreadPool *pool, QObject *context,
-                      const QString &filePath, OnDone onDone)
+                      const QString &filePath,
+                      std::shared_ptr<std::atomic<bool>> cancel,
+                      OnDone onDone)
 {
-    auto *job = QRunnable::create([context, filePath, onDone]() {
-        const HashResult hr = computeFileHash(filePath);
+    auto *job = QRunnable::create(
+        [context, filePath, cancel = std::move(cancel), onDone]() {
+        const HashResult hr = computeFileHash(filePath, cancel.get());
+        if (cancel && cancel->load(std::memory_order_relaxed))
+            return;   // cancelled — discard the partial result, no post-back
         QMetaObject::invokeMethod(context, [onDone, hr]() {
             onDone(hr);
         }, Qt::QueuedConnection);

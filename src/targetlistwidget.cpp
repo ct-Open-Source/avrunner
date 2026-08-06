@@ -18,11 +18,37 @@
 #include <QListWidget>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QRegularExpression>
 #include <QSet>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
 namespace AVRunner {
+
+namespace {
+
+// True if @p text looks like a URL with a scheme (smb://, sftp://, ftp://,
+// http://, file://, tar://, …) rather than a local filesystem path.  The
+// match is deliberately broad: any "scheme://" prefix qualifies, not just
+// network protocols — Dolphin-style KIO addresses of every kind are equally
+// unusable as a scan target.
+//
+// A scan target must be a local path: the antivirus scanners read files from
+// a mounted path, not from a KIO/gio URL the way Dolphin does.  Without this
+// guard such an address entered in the target field is silently dropped
+// downstream (ScanSession skips it because QFileInfo::exists() is false),
+// leaving the user with no feedback at all.  Local absolute/relative paths
+// and Windows "C:\" forms never contain the "://" sequence, so the match is
+// safe.
+bool looksLikeUrl(const QString &text)
+{
+    static const QRegularExpression re(
+        QStringLiteral("^[A-Za-z][A-Za-z0-9+.\\-]*://"));
+    return re.match(text).hasMatch();
+}
+
+} // namespace
 
 // Forward declaration so DragListWidget can call back into TargetListWidget
 class TargetListWidget;
@@ -467,9 +493,66 @@ void TargetListWidget::attachRowWidget(QListWidgetItem *item)
                 item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable
                                | Qt::ItemIsDragEnabled | Qt::ItemIsEditable);
                 ensurePlaceholder();
-                attachRowWidget(item);   // add remove button
+                // Rebuild this row so it gains a remove button — but on the
+                // NEXT event-loop turn, never synchronously.  We are inside
+                // this line edit's own textChanged emission; attachRowWidget()
+                // deletes the line edit, and QWidgetLineControl::finishChange()
+                // keeps using it after we return — a use-after-free that
+                // crashes on the very first character typed.  Defer the
+                // rebuild, then restore focus and move the cursor to the end
+                // so typing continues seamlessly.
+                QTimer::singleShot(0, this, [this, item]() {
+                    attachRowWidget(item);
+                    if (QWidget *w = m_list->itemWidget(item)) {
+                        if (auto *le = w->findChild<QLineEdit *>()) {
+                            le->setFocus(Qt::OtherFocusReason);
+                            le->end(false);   // cursor to end, no selection
+                        }
+                    }
+                });
             }
             Q_EMIT targetsChanged();
+        });
+
+        // ── Reject URL-style addresses on commit (Enter / focus-out) ──────
+        // Checked on editingFinished rather than per-keystroke so the user
+        // can type freely; we only object once the entry is finalised.
+        connect(edit, &QLineEdit::editingFinished, this,
+                [this, item, edit]() {
+            const QString text = edit->text().trimmed();
+            if (!looksLikeUrl(text))
+                return;
+
+            // editingFinished can fire twice (Enter followed by focus-out);
+            // guard so the dialog is shown only once per rejected entry.
+            if (edit->property("avr_rejecting").toBool())
+                return;
+            edit->setProperty("avr_rejecting", true);
+
+            KMessageBox::information(this,
+                i18n("AVRunner can mount Windows drives and use local "
+                     "filesystem paths as scan targets. The address entered "
+                     "is a URL-style location (for example smb://, http:// or "
+                     "sftp://) and cannot be used as a scan target.\n\n"
+                     "To scan a network share, for example, it must first be "
+                     "mounted into the Linux filesystem tree; it can then be "
+                     "selected here as a scan target."),
+                i18n("Scan Target Format Not Supported"));
+
+            // Remove the offending row *after* this signal returns: deleting
+            // the row now would destroy the RowWidget that owns `edit` while
+            // we are still inside its own signal handler.  The queued lambda
+            // re-finds the item by identity in case the list changed.
+            QTimer::singleShot(0, this, [this, item]() {
+                for (int i = 0; i < m_list->count(); ++i) {
+                    if (m_list->item(i) == item) {
+                        delete m_list->takeItem(i);
+                        break;
+                    }
+                }
+                ensurePlaceholder();
+                Q_EMIT targetsChanged();
+            });
         });
     }
 

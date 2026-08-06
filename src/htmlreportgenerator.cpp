@@ -73,6 +73,22 @@ QList<ReportFinding> collectFindings(
     return findings;
 }
 
+// A run that did not finish cleanly must not look like a completed scan in the
+// report — mark it so the reader knows its results are partial (we deliberately
+// keep the partial findings rather than drop them: a threat flagged before an
+// abort is still a real threat).
+static QString runStateMark(const ScanReport &rpt)
+{
+    switch (rpt.state) {
+    case ScanResult::State::Aborted:
+        return i18n(" — aborted (partial results)");
+    case ScanResult::State::Crashed:
+        return i18n(" — crashed (partial results)");
+    default:
+        return {};
+    }
+}
+
 QList<ReportSkipped> collectSkipped(
     const QList<QPair<QString, ScanResult>> &results)
 {
@@ -121,7 +137,9 @@ QString generateHtmlReport(
     const QList<ScanReport> &reports,
     QList<ReportFinding> findings,
     const QList<ReportSkipped> &skipped,
-    const QString &volumeLabel,
+    [[maybe_unused]] const QString &volumeLabel,   // per-path labelling made this
+                                                   // redundant here; kept for
+                                                   // symmetry with the JSON API
     int hashErrors)
 {
     // Sort findings by file path for consistent output.
@@ -207,9 +225,10 @@ QString generateHtmlReport(
             << "<h2>" << i18n("Contents") << "</h2>\n<ol>\n";
         for (int i = 0; i < reports.size(); ++i) {
             const ScanReport &rpt = reports.at(i);
-            const int num = i + 1;
+            const int num = rpt.runNumber > 0 ? rpt.runNumber : i + 1;
             out << "<li><a href=\"#run-" << num << "\">"
                 << rpt.scannerName.toHtmlEscaped()
+                << runStateMark(rpt)
                 << "</a> – " << rpt.durationString().toHtmlEscaped()
                 << ", ";
             if (rpt.avrunnerInfected > 0)
@@ -235,10 +254,11 @@ QString generateHtmlReport(
         out << "<div class=\"report-section\">\n";
         for (int i = 0; i < reports.size(); ++i) {
             const ScanReport &rpt = reports.at(i);
-            const int num = i + 1;
+            const int num = rpt.runNumber > 0 ? rpt.runNumber : i + 1;
 
             out << "<h3 id=\"run-" << num << "\">#" << num << " "
-                << rpt.scannerName.toHtmlEscaped() << "</h3>\n"
+                << rpt.scannerName.toHtmlEscaped() << runStateMark(rpt)
+                << "</h3>\n"
                 << "<table class=\"report-table\">\n";
 
             if (rpt.startedAt.isValid())
@@ -283,6 +303,15 @@ QString generateHtmlReport(
         out << "</div>\n";
     }
 
+    // Stable run-number lookup: reports may be in completion order and, once
+    // aborted runs are excluded, may have gaps — resolve each run's scanner by
+    // its own runNumber, never by list position.
+    QHash<int, QString> runToName;
+    for (int i = 0; i < reports.size(); ++i) {
+        const int rn = reports[i].runNumber > 0 ? reports[i].runNumber : i + 1;
+        runToName[rn] = reports[i].scannerName;
+    }
+
     // ── Findings table ───────────────────────────────────────────────────
     out << "<h2 id=\"findings\">" << i18n("Findings") << "</h2>\n"
         << "<table>\n"
@@ -318,9 +347,7 @@ QString generateHtmlReport(
         QString runCell;
         for (int r : sortedRuns) {
             if (!runCell.isEmpty()) runCell += QStringLiteral(" ");
-            QString scannerTitle;
-            if (r > 0 && r <= reports.size())
-                scannerTitle = reports.at(r - 1).scannerName.toHtmlEscaped();
+            const QString scannerTitle = runToName.value(r).toHtmlEscaped();
             runCell += QStringLiteral(
                 "<a href=\"#run-%1\" title=\"%2\" class=\"run-link\">%1</a>")
                     .arg(r).arg(scannerTitle);
@@ -397,7 +424,8 @@ QString generateHtmlReport(
         // Build scanner name → run number map for linking.
         QHash<QString, int> scannerRunNum;
         for (int i = 0; i < reports.size(); ++i)
-            scannerRunNum[reports[i].scannerName] = i + 1;
+            scannerRunNum[reports[i].scannerName] =
+                reports[i].runNumber > 0 ? reports[i].runNumber : i + 1;
 
         out << "<table>\n"
             << "<colgroup>"

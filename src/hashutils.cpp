@@ -12,18 +12,53 @@
 #include <QHash>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QtEnvironmentVariables>
+
+#include <atomic>
 
 namespace AVRunner {
 
+// Set from the [Debug] DisableHashing config option via
+// setHashingDisabledByConfig() at scan start.  Kept separate from the env-var
+// check so hashutils needs no KConfig dependency.
+static std::atomic<bool> s_hashDisabledByConfig { false };
+
+void setHashingDisabledByConfig(bool disabled)
+{
+    const bool was = s_hashDisabledByConfig.exchange(disabled,
+                                                     std::memory_order_relaxed);
+    if (disabled && !was)
+        qInfo("[Debug] DisableHashing is set — file hashing disabled");
+}
+
+bool hashingDisabled()
+{
+    // AVRUNNER_DISABLE_HASHING is a per-process switch, evaluated (and logged)
+    // once.  Its stem matches the [Debug] DisableHashing config key.
+    static const bool envDisabled = [] {
+        const bool d = qEnvironmentVariableIsSet("AVRUNNER_DISABLE_HASHING");
+        if (d)
+            qInfo("AVRUNNER_DISABLE_HASHING is set — file hashing disabled for this run");
+        return d;
+    }();
+    return envDisabled
+        || s_hashDisabledByConfig.load(std::memory_order_relaxed);
+}
+
 /// Hash a QIODevice that is already open for reading.
-static HashResult hashOpenDevice(QIODevice &dev)
+/// @p cancel is polled between chunks so a large file aborts promptly; on
+/// cancellation the returned sha256 is left empty (the caller discards it).
+static HashResult hashOpenDevice(QIODevice &dev, const std::atomic<bool> *cancel)
 {
     HashResult r;
     r.fileSize = dev.size();
     QCryptographicHash hasher(QCryptographicHash::Sha256);
     static constexpr qint64 kChunk = 256 * 1024;
-    while (!dev.atEnd())
+    while (!dev.atEnd()) {
+        if (cancel && cancel->load(std::memory_order_relaxed))
+            return r;   // cancelled mid-file: sha256 stays empty, caller discards
         hasher.addData(dev.read(kChunk));
+    }
     r.sha256 = QString::fromLatin1(hasher.result().toHex());
     return r;
 }
@@ -123,7 +158,7 @@ static QString fuzzyResolvePath(const QString &brokenPath)
     return resolvedDir;
 }
 
-HashResult computeFileHash(const QString &filePath)
+HashResult computeFileHash(const QString &filePath, const std::atomic<bool> *cancel)
 {
     // ── Check for NTFS ADS / archive member notation ─────────────────
     // Paths like:  /path/to/file.exe:Zone.Identifier     (ADS)
@@ -145,7 +180,7 @@ HashResult computeFileHash(const QString &filePath)
         // part of the filename, e.g. in the Linux trash).
         QFile fallback(filePath);
         if (fallback.open(QIODevice::ReadOnly))
-            return hashOpenDevice(fallback);
+            return hashOpenDevice(fallback, cancel);
 
         // Archive member or inaccessible ADS — not individually hashable.
         // Do NOT fall back to the container file (base path) because that
@@ -164,7 +199,7 @@ HashResult computeFileHash(const QString &filePath)
         if (!resolved.isEmpty()) {
             QFile resolvedFile(resolved);
             if (resolvedFile.open(QIODevice::ReadOnly)) {
-                HashResult r = hashOpenDevice(resolvedFile);
+                HashResult r = hashOpenDevice(resolvedFile, cancel);
                 r.resolvedPath = resolved;
                 return r;
             }
@@ -175,7 +210,7 @@ HashResult computeFileHash(const QString &filePath)
         r.isError = true;
         return r;
     }
-    return hashOpenDevice(file);
+    return hashOpenDevice(file, cancel);
 }
 
 } // namespace AVRunner

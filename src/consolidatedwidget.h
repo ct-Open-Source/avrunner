@@ -9,6 +9,9 @@
 
 #include <QWidget>
 
+#include <atomic>
+#include <memory>
+
 QT_FORWARD_DECLARE_CLASS(QLabel)
 QT_FORWARD_DECLARE_CLASS(QSortFilterProxyModel)
 QT_FORWARD_DECLARE_CLASS(QStackedWidget)
@@ -51,10 +54,11 @@ public:
 
     /// Feed one finding from a named scanner into the consolidated view.
     /// Safe to call during a live scan (GUI thread only).
-    void addFinding(const QString &scannerName, const ScanFinding &finding);
+    void addFinding(const QString &scannerName, int runNumber,
+                    const ScanFinding &finding);
 
     /// Store a completed scan report.  Called after each scanner finishes.
-    void addReport(const ScanReport &report);
+    void addReport(const ScanReport &report, int runNumber);
 
     /// Remove all findings and reports.
     void clear();
@@ -194,6 +198,9 @@ private:
 private:      
     ConsolidatedModel      *m_model      { nullptr };
     QThreadPool            *m_hashPool   { nullptr };
+    // Cancellation flag shared with in-flight hash jobs; see ResultWidget.
+    std::shared_ptr<std::atomic<bool>> m_cancelHash
+        { std::make_shared<std::atomic<bool>>(false) };
     QList<ReportSkipped>    m_currentSkipped;  ///< Snapshot for current export
     int                     m_hashErrors { 0 };  ///< Files where SHA-256 could not be computed
     int                     m_hashTotal  { 0 };  ///< Total hash jobs scheduled

@@ -165,6 +165,11 @@ protected:
     bool m_keepMounted     { false };  ///< skip unmounting on this close
     bool m_remountRwOnQuit { false };  ///< remount drives rw + keep, on this close
     bool m_shutdownPending { false };  ///< shutdown after scan completes
+    /// A scanner-config change (order/enablement) arrived while a scan was
+    /// running; buildTabs() is deferred to the allFinished handler because
+    /// rebuilding tabs mid-scan would delete ScannerTabs out from under the
+    /// still-live shared pipeline (FuseProxyJob + its socket notifier).
+    bool m_pendingScannerRebuild { false };
     /// True while the Mount-Drives flow (async partition scan + selection
     /// dialog) is in progress.  Guards onWindowsPartitions() against repeated
     /// clicks starting concurrent scans, and disables the Mount action via

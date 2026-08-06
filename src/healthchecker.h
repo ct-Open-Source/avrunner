@@ -44,6 +44,11 @@ Q_SIGNALS:
 
 private:
     void runLicenceCheck();
+    /// Retry a transiently-failed licence check (the status daemon is often
+    /// briefly unavailable during/right after an update), or, once attempts
+    /// are exhausted, fail with a concise message (@p rawOutput is logged,
+    /// not shown, to avoid dumping raw JSON at the user).
+    void retryOrFailLicence(const QString &reason, const QString &rawOutput);
     void runEicarProbe();
     void complete(Status status, const QString &message);
 
@@ -51,6 +56,7 @@ private:
     Status m_status { Status::Pending };
     QString m_statusMessage;
     QString m_eicarDir;  ///< Temp dir holding the EICAR file
+    int m_licenceAttempt { 0 };  ///< 0-based licence-check attempt counter
 };
 
 } // namespace AVRunner

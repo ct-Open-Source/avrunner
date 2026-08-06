@@ -90,6 +90,10 @@ struct ScanResult {
 struct ScanReport {
     // ── Scanner identity ──────────────────────────────────────────────────
     QString scannerName;          ///< Display name (e.g. "IKARUS cmd.scan")
+    int     runNumber { 0 };      ///< Stable 1-based run number = the
+                                  ///< scanner's position in the orchestrator
+                                  ///< session list.  0 = unset (fall back to
+                                  ///< list position).
     QString scannerVersion;       ///< Version string extracted from output
     QString engineVersion;        ///< Engine version if distinct from scanner
     QString signatureDate;        ///< Scanner's own raw self-reported VDB/signature string (native format)

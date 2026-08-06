@@ -146,16 +146,19 @@ CombinedResultsWidget::CombinedResultsWidget(ConsolidatedModel *findingsModel,
 
 CombinedResultsWidget::~CombinedResultsWidget()
 {
+    m_cancelHash->store(true, std::memory_order_relaxed);
     m_hashPool->clear();
-    m_hashPool->waitForDone(500);
+    m_hashPool->waitForDone(2000);
 }
 
 void CombinedResultsWidget::cancelHashing()
 {
     if (!m_hashPool)
         return;
+    m_cancelHash->store(true, std::memory_order_relaxed);
     m_hashPool->clear();
-    m_hashPool->waitForDone();
+    m_hashPool->waitForDone(2000);
+    m_cancelHash = std::make_shared<std::atomic<bool>>(false);
 }
 
 void CombinedResultsWidget::setupUi()
@@ -436,9 +439,12 @@ void CombinedResultsWidget::updateMatchCount()
 
 void CombinedResultsWidget::scheduleHashJob(int /*row*/, const QString &filePath)
 {
+    if (hashingDisabled())
+        return;
+
     ++m_hashTotal;
 
-    scheduleFileHash(m_hashPool, this, filePath,
+    scheduleFileHash(m_hashPool, this, filePath, m_cancelHash,
                      [this, filePath](const HashResult &hr) {
         m_skippedModel->updateSha256(filePath, hr.sha256);
         if (hr.fileSize >= 0)

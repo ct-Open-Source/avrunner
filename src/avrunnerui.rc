@@ -30,9 +30,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     manage_scanners    – Scanner verwalten
 
   Version attribute: increment when the layout changes so that KDE's user
-  customisations stored in ~/.local/share/kxmlgui5/ are migrated correctly.
+  customisations stored in ~/.local/share/kxmlgui6/ are migrated correctly.
 -->
-<kpartgui name="avrunner" version="11">
+<kpartgui name="avrunner" version="12">
 
   <!-- ═══════════════════════════════════════════════════════════════════════
        Toolbar

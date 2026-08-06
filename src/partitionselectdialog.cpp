@@ -28,7 +28,7 @@ enum Col { ColDevice = 0, ColLabel, ColSize, ColType, ColStatus, ColCount };
 
 static QTreeWidgetItem *makePartitionItem(QTreeWidget *parent,
                                           const WindowsPartition &p,
-                                          int index,
+                                          int /*index*/,
                                           bool forUnmount)
 {
     const QIcon driveIcon = QIcon::fromTheme(QStringLiteral("drive-harddisk"));

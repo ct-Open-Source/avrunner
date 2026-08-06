@@ -364,7 +364,15 @@ void MainWindow::setupActions()
     actionCollection()->addAction(QStringLiteral("manage_scanners"), manageScanners);
 
     // ── Load layout from avrunnerui.rc ────────────────────────────────────
-    setupGUI(Default, QStringLiteral("avrunnerui.rc"));
+    // Deliberately omit the ToolBar flag (Default = ToolBar | Keys |
+    // StatusBar | Save | Create).  ToolBar would add the "Configure
+    // Toolbars" standard action and the toolbar-editing plumbing, whose
+    // dialog surfaces empty phantom toolbars merged from ui_standards.rc.
+    // AVRunner has a single, fixed toolbar and no need for user toolbar
+    // customisation, so we drop the whole editing surface.  The visible
+    // mainToolBar is still built from the .rc by the Create flag.
+    setupGUI(Keys | StatusBar | Save | Create,
+             QStringLiteral("avrunnerui.rc"));
 
     // Remove unwanted KDE standard Help menu actions.
     for (const char *name : {"help_contents",           // Handbuch
@@ -429,12 +437,32 @@ void MainWindow::onScanOptions()
 void MainWindow::onManageScanners()
 {
     ManageScannersDialog dlg(m_config, this);
+    bool deferred = false;
     connect(&dlg, &ManageScannersDialog::scannersChanged,
-            this, [this]() {
+            this, [this, &deferred]() {
+                if (m_orchestrator && m_orchestrator->isRunning()) {
+                    // A scan is running: rebuilding the tabs now would delete
+                    // the ScannerTabs (and their ScanSessions) out from under
+                    // the still-live shared pipeline (FuseProxyJob + its socket
+                    // notifier), whose progress signals would then fire into
+                    // freed objects and crash.  The new order/enablement is
+                    // already saved to config; defer the visible rebuild to the
+                    // allFinished handler, once the pipeline is torn down.
+                    m_pendingScannerRebuild = true;
+                    deferred = true;
+                    return;
+                }
                 buildTabs();
                 updateStepperAnchors();
             });
     dlg.exec();
+
+    if (deferred) {
+        KMessageBox::information(this,
+            i18n("A scan is currently running. The new scanner configuration "
+                 "has been saved and will take effect once the scan finishes."),
+            i18n("Scan in Progress"));
+    }
 }
 
 void MainWindow::buildTabs()
@@ -476,6 +504,15 @@ void MainWindow::buildTabs()
         // Clearing consolidated results also clears all scanner tabs.
         connect(m_consolidated, &ConsolidatedWidget::clearAllRequested,
                 this, [this]() {
+            // Don't clear results out from under a running scan: the pipeline
+            // would keep repopulating the just-cleared models.  Refuse instead.
+            if (m_orchestrator && m_orchestrator->isRunning()) {
+                KMessageBox::information(this,
+                    i18n("A scan or update is already running.\n\n"
+                         "Please wait for it to finish, or stop it first."),
+                    i18n("Scan Already Running"));
+                return;
+            }
             for (int i = 0; i < m_tabs->count(); ++i) {
                 if (auto *tab = qobject_cast<ScannerTab *>(m_tabs->widget(i)))
                     tab->clearResults();
@@ -644,10 +681,19 @@ void MainWindow::buildTabs()
         // forwarded to the global status bar.
         // Forward every finding live to the consolidated view
         connect(tab->aggregator(), &ResultAggregator::findingAdded,
-                this, [this, profile](const ScanFinding &f) {
+                this, [this, profile, tab](const ScanFinding &f) {
+                    // Authoritative run number = this scanner's stable position
+                    // in the orchestrator's session list (+1), so live findings
+                    // and the finished report always agree — even across aborts
+                    // or parallel runs.  (Previously inferred from
+                    // m_reports.size(), which desynced when a run was aborted
+                    // and mis-attributed findings to the wrong scanner.)
+                    const int runNumber = m_orchestrator
+                        ? m_orchestrator->sessions().indexOf(&tab->session()) + 1
+                        : 0;
                     if (f.type == ScanFinding::Type::Infected) {
                         if (m_consolidated)
-                            m_consolidated->addFinding(profile.displayName, f);
+                            m_consolidated->addFinding(profile.displayName, runNumber, f);
                     } else if (f.type == ScanFinding::Type::Skipped) {
                         if (m_skipped)
                             m_skipped->addSkipped(profile.displayName, f);
@@ -1320,6 +1366,18 @@ void MainWindow::onUpdateAll()
     }
     if (sessions.isEmpty()) return;
 
+    // Refuse to tear down a running orchestrator (same hard guard as the
+    // per-tab Update path).  The "Update All" action is also UI-disabled
+    // while busy; this is defence in depth against ever deleting a live
+    // pipeline (and its FUSE-proxy socket notifier) out from under itself.
+    if (m_orchestrator && m_orchestrator->isRunning()) {
+        KMessageBox::information(this,
+            i18n("A scan or update is already running.\n\n"
+                 "Please wait for it to finish, or stop it first."),
+            i18n("Update not possible"));
+        return;
+    }
+
     // Discard any previous orchestrator.
     delete m_orchestrator;
     m_orchestrator = new ScanOrchestrator(this);
@@ -1746,6 +1804,18 @@ void MainWindow::onScanAll()
         }
     }
     if (sessions.isEmpty()) return;
+
+    // Refuse to tear down a running orchestrator (same hard guard as the
+    // per-tab Scan path).  The "Scan All" action is also UI-disabled while
+    // busy; this is defence in depth against ever deleting a live pipeline
+    // (and its FUSE-proxy socket notifier) out from under itself.
+    if (m_orchestrator && m_orchestrator->isRunning()) {
+        KMessageBox::information(this,
+            i18n("A scan or update is already running.\n\n"
+                 "Please wait for it to finish, or stop it first."),
+            i18n("Scan Already Running"));
+        return;
+    }
 
     // Discard any previous orchestrator.
     delete m_orchestrator;
@@ -2372,7 +2442,6 @@ void MainWindow::wireScanFinishedSummary()
 {
     connect(m_orchestrator, &ScanOrchestrator::sessionFinished,
             this, [this](int index, const ScanReport &report) {
-                Q_UNUSED(index)
                 // Capture the fully-populated report here — by now the
                 // pipeline's ScanJob has injected the pre-filter names and the
                 // prescan stats (source files, hardlink-dedup count) that are
@@ -2380,7 +2449,7 @@ void MainWindow::wireScanFinishedSummary()
                 if (m_consolidated) {
                     if (!report.volumeLabel.isEmpty())
                         m_consolidated->setVolumeLabel(report.volumeLabel);
-                    m_consolidated->addReport(report);
+                    m_consolidated->addReport(report, index + 1);
                 }
                 const int done  = m_orchestrator->completedCount();
                 const int total = m_orchestrator->totalCount();
@@ -2454,6 +2523,17 @@ void MainWindow::wireScanFinishedSummary()
                     m_orchestrator->disconnectSessions();
                     m_orchestrator->deleteLater();
                     m_orchestrator = nullptr;
+
+                    // Apply a scanner-config change that arrived mid-scan and
+                    // was deferred (see onManageScanners).  The pipeline is now
+                    // disconnected and torn down, so rebuilding the per-scanner
+                    // tabs is safe.  m_consolidated / m_skipped are preserved by
+                    // buildTabs(), so the just-finished results stay visible.
+                    if (m_pendingScannerRebuild) {
+                        m_pendingScannerRebuild = false;
+                        buildTabs();
+                        updateStepperAnchors();
+                    }
                 }
                 updateTargetLock();
             });

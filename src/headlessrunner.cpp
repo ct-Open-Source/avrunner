@@ -632,10 +632,12 @@ void HeadlessRunner::finish(int exitCode)
     QList<ScanReport> reports;
     QList<QPair<QString, ScanResult>> results;
     if (m_orchestrator) {
-        for (ScanSession *s : m_orchestrator->sessions()) {
-            const ScanReport &rpt = s->lastReport();
+        const auto &sess = m_orchestrator->sessions();
+        for (int i = 0; i < sess.size(); ++i) {
+            ScanReport rpt = sess.at(i)->lastReport();
+            rpt.runNumber = i + 1;   // headless collects in session order
             reports.append(rpt);
-            results.append({rpt.scannerName, s->result()});
+            results.append({rpt.scannerName, sess.at(i)->result()});
         }
     }
 

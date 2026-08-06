@@ -166,7 +166,9 @@ ScannerProfile AVConfig::loadScannerFromFile(const QString &path)
     p.updateLockFiles = splitArgs(g.readEntry("UpdateLockFiles", QString()));
     p.updateAsync    = readBool(g, "UpdateAsync", false);
     p.updatePollTimeoutSeconds = g.readEntry("UpdatePollTimeoutSeconds", 15);
+    p.updateProcessTimeoutSeconds = g.readEntry("UpdateProcessTimeoutSeconds", 300);
     p.updateAlreadyCurrentPattern = g.readEntry("UpdateAlreadyCurrentPattern", QString());
+    p.updateSucceededPattern = g.readEntry("UpdateSucceededPattern", QString());
     p.signatureFiles = splitArgs(g.readEntry("SignatureFiles", QString()));
     p.sigDateBinary  = g.readEntry("SigDateBinary", QString());
     p.sigDateArgs    = splitArgs(g.readEntry("SigDateArgs", QString()));
@@ -503,7 +505,8 @@ ScanOptions AVConfig::currentScanOptions() const
 
     // Debug / QA options
     const KConfigGroup dbg = m_config->group(QStringLiteral("Debug"));
-    opts.logFileList = readBool(dbg, "LogFileList", false);
+    opts.logFileList   = readBool(dbg, "LogFileList", false);
+    opts.disableHashing = readBool(dbg, "DisableHashing", false);
 
     return opts;
 }

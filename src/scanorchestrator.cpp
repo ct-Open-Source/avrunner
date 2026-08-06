@@ -5,6 +5,7 @@
 #include "mountmanager.h"
 #include "filecountjob.h"
 #include "fuseproxyjob.h"
+#include "hashutils.h"
 #include "prepareresultsjob.h"
 #include "scanjob.h"
 #include "scanoptionfilter.h"
@@ -17,6 +18,7 @@
 
 #include <algorithm>
 #include <QNetworkInformation>
+#include <QtEnvironmentVariables>
 #include <QTextStream>
 
 namespace AVRunner {
@@ -106,6 +108,12 @@ void ScanOrchestrator::startAllScans(Mode mode, const ScanOptions &options,
     m_isUpdating = false;
     m_stopped    = false;
 
+    // Push the [Debug] DisableHashing option into the hashing gate.  Both the
+    // GUI (currentScanOptions) and headless (buildOptions) paths funnel through
+    // here, so this is the single point that keeps the config switch in sync
+    // (the AVRUNNER_DISABLE_HASHING env var is handled independently in hashutils).
+    setHashingDisabledByConfig(options.disableHashing);
+
     // Apply targets/volume to owned sessions.
     for (int i = 0; i < m_sessions.size(); ++i) {
         if (m_owned[i]) {
@@ -141,9 +149,16 @@ void ScanOrchestrator::startAllScans(Mode mode, const ScanOptions &options,
     m_pipelineContext.options      = options;
     m_pipelineContext.parallelScan = (mode == Parallel);
 
+    // AVRUNNER_LOG_FILE_LIST forces the file-list QA log on regardless of the
+    // [Debug] LogFileList config key / CLI flag (env var mirrors the config
+    // key's stem).  Applied here, the single point all scan paths funnel
+    // through, so the whole pipeline sees it via m_pipelineContext.options.
+    if (qEnvironmentVariableIsSet("AVRUNNER_LOG_FILE_LIST"))
+        m_pipelineContext.options.logFileList = true;
+
     // Remove stale file-list-diff logs so a previous run's output
     // cannot be mistaken for current results.
-    if (options.logFileList) {
+    if (m_pipelineContext.options.logFileList) {
         const QStringList staleFiles = {
             QStringLiteral("/var/log/avrunner/avrunner-file-diff.txt"),
             QStringLiteral("/var/log/avrunner/avrunner-file-diff-proxy.txt"),

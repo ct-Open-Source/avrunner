@@ -10,6 +10,9 @@
 #include <QSortFilterProxyModel>
 #include <QWidget>
 
+#include <atomic>
+#include <memory>
+
 QT_FORWARD_DECLARE_CLASS(QLabel)
 QT_FORWARD_DECLARE_CLASS(QTableView)
 QT_FORWARD_DECLARE_CLASS(QLineEdit)
@@ -47,7 +50,7 @@ public:
     void setTypeFilter(TypeFilter f) {
         if (m_typeFilter == f) return;
         m_typeFilter = f;
-        invalidateFilter();
+        invalidate();       // public, non-deprecated; portable to Qt 6.4+
     }
     [[nodiscard]] TypeFilter typeFilter() const { return m_typeFilter; }
 
@@ -56,7 +59,7 @@ public:
     void setTextFilterNegated(bool on) {
         if (m_negateText == on) return;
         m_negateText = on;
-        invalidateFilter();
+        invalidate();       // public, non-deprecated; portable to Qt 6.4+
     }
     [[nodiscard]] bool textFilterNegated() const { return m_negateText; }
 
@@ -136,6 +139,10 @@ private:
     QConcatenateTablesProxyModel *m_concat        { nullptr };
     CombinedFilterProxy          *m_proxyModel    { nullptr };
     QThreadPool                  *m_hashPool      { nullptr };
+
+    // Cancellation flag shared with in-flight hash jobs; see ResultWidget.
+    std::shared_ptr<std::atomic<bool>> m_cancelHash
+        { std::make_shared<std::atomic<bool>>(false) };
     int                           m_hashTotal { 0 };
     int                           m_hashDone  { 0 };
 

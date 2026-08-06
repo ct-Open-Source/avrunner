@@ -97,7 +97,7 @@ public:
     void setTypeFilter(TypeFilter f) {
         if (m_typeFilter == f) return;
         m_typeFilter = f;
-        invalidateFilter();
+        invalidate();       // public, non-deprecated; portable to Qt 6.4+
     }
     [[nodiscard]] TypeFilter typeFilter() const { return m_typeFilter; }
 
@@ -106,7 +106,7 @@ public:
     void setTextFilterNegated(bool on) {
         if (m_negateText == on) return;
         m_negateText = on;
-        invalidateFilter();
+        invalidate();       // public, non-deprecated; portable to Qt 6.4+
     }
     [[nodiscard]] bool textFilterNegated() const { return m_negateText; }
 
