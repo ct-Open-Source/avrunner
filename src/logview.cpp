@@ -13,12 +13,33 @@
 #include <QPalette>
 #include <QRegularExpression>
 #include <QScrollBar>
+#include <QtEnvironmentVariables>
 #include <QTextCharFormat>
 #include <QTextCursor>
 
 #include <utility>
 
 namespace AVRunner {
+
+namespace {
+// Debug escape hatch (sibling of AVRUNNER_DISABLE_HASHING / AVRUNNER_LOG_FILE_LIST):
+// when AVRUNNER_PERSIST_VERBOSE is set, the per-scanner log files
+// (/var/log/avrunner/avrunner-<id>.log) also receive the verbose per-file
+// lines that are normally kept GUI-only — i.e. the written log then mirrors
+// what the log view shows.  Off by default so the on-disk logs stay compact.
+// Evaluated (and logged) once.
+bool persistVerboseToFile()
+{
+    static const bool on = [] {
+        const bool v = qEnvironmentVariableIsSet("AVRUNNER_PERSIST_VERBOSE");
+        if (v)
+            qInfo("AVRUNNER_PERSIST_VERBOSE is set — verbose lines will also be "
+                  "written to the per-scanner log files");
+        return v;
+    }();
+    return on;
+}
+} // namespace
 
 LogView::LogView(QWidget *parent)
     : QPlainTextEdit(parent)
@@ -206,8 +227,9 @@ void LogView::setMaxLineCount(int maxLines)
 void LogView::appendRaw(const QString &line)
 {
     // No-pattern scanner output: low volume without verbose, a per-file flood
-    // with it.  Persist only when not verbose (verbose stays GUI-only).
-    if (!m_fileVerbose)
+    // with it.  Persist only when not verbose (verbose stays GUI-only) — unless
+    // AVRUNNER_PERSIST_VERBOSE forces the flood into the file for debugging.
+    if (!m_fileVerbose || persistVerboseToFile())
         writeScanLog(line);
     appendFormattedLine(line.toHtmlEscaped());
 }
@@ -274,8 +296,11 @@ void LogView::appendParsed(const QString &rawLine, const QJsonObject &parsed)
     // that only the GUI should carry — raw lines (verbose-only), and progress
     // lines while verbose is on.  Progress reaching this point is already
     // sampled by the gate above, so non-verbose progress stays bounded.
-    if (type != QLatin1String("raw")
-        && !(m_fileVerbose && type == QLatin1String("progress"))) {
+    // AVRUNNER_PERSIST_VERBOSE overrides the exclusion for debugging, so the
+    // written log then mirrors the view.
+    if (persistVerboseToFile()
+        || (type != QLatin1String("raw")
+            && !(m_fileVerbose && type == QLatin1String("progress")))) {
         writeScanLog(rawLine);
     }
 

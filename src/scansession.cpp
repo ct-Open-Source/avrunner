@@ -5,6 +5,7 @@
 #include "scansession.h"
 #include "lifecycle_debug.h"
 #include "pathutils.h"
+#include "resourcewarningformatter.h"
 
 #include <algorithm>
 #include <climits>
@@ -50,6 +51,7 @@ constexpr int kStallEscalationMs =
 namespace AVRunner {
 
 Q_LOGGING_CATEGORY(lcSessionUpdate, "avrunner.update")
+Q_LOGGING_CATEGORY(lcSession, "avrunner.session")
 
 namespace {
 /// Probe one target's volume identity with findmnt.  Uses the pairs
@@ -142,14 +144,24 @@ ScanSession::ScanSession(const ScannerProfile &profile,
             });
 
     // ── Forward resource monitor signals ──────────────────────────────────
+    // Also record them in the central avrunner.log (via qCWarning/qCCritical) —
+    // the tab shows a banner and writes the per-scanner log, but these runtime
+    // warnings otherwise never reached the main application log.  Same wording
+    // as the GUI, prefixed with the scanner so the log says who was affected.
     connect(&m_resourceMonitor, &ResourceMonitor::resourceLow,
             this, [this](ResourceMonitor::Resource res,
                          qint64 available, qint64 threshold) {
+                qCWarning(lcSession).noquote()
+                    << "[" << m_profile.displayName << "] resource low:"
+                    << ResourceWarningFormatter::headline(res, available);
                 Q_EMIT resourceWarning(res, available, threshold);
             });
     connect(&m_resourceMonitor, &ResourceMonitor::resourceCritical,
             this, [this](ResourceMonitor::Resource res,
                          qint64 available, qint64 threshold) {
+                qCCritical(lcSession).noquote()
+                    << "[" << m_profile.displayName << "] resource critical:"
+                    << ResourceWarningFormatter::headline(res, available);
                 Q_EMIT resourceCritical(res, available, threshold);
             });
 
@@ -889,6 +901,11 @@ void ScanSession::onStallTimeout()
     m_aggregator.addWarning(msg);
     m_stallWarningShown = true;
 
+    // Record in the central avrunner.log too (banner + aggregator warning are
+    // GUI-only otherwise), with the scanner prefix.
+    qCWarning(lcSession).noquote()
+        << "[" << m_profile.displayName << "] stall:" << msg;
+
     Q_EMIT stallDetected(msg);
 }
 
@@ -899,6 +916,9 @@ void ScanSession::onEscalationTimeout()
     if (m_escalationDue)
         return;
     m_escalationDue = true;
+    qCWarning(lcSession).noquote()
+        << "[" << m_profile.displayName << "] stall escalation: no activity for"
+        << (m_escalationTimer.interval() / 1000) << "seconds";
     Q_EMIT escalationDue();
 }
 

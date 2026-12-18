@@ -31,13 +31,30 @@ static ParserProfile makeIkarusProfile()
     ParserProfile p;
     p.id              = QStringLiteral("ikarus");
     p.infectedPattern = QStringLiteral(
-        R"(^(?P<file>.+?) - Signature \d+ '(?P<signature>[^']+)' found\s*$)");
+        R"(^(?P<file>.+?) - (?:[A-Za-z][A-Za-z0-9-]* )?Signature \d+ '(?P<signature>[^']+)' found\s*$)");
     p.summaryPattern  = QStringLiteral(
         R"(^\s*(?:(?P<scanned>\d+) files? scanned|(?P<count>\d+) files? infected|\(\d+ files? contained (?P<items>\d+) items?, \d+ infected\))$)");
     p.errorPattern    = QStringLiteral(
         R"(^(?P<file>/.+) - (?P<message>file too big|File is protected.*|unable to open.*|Error.*)$)");
     p.progressPattern = QStringLiteral(
         R"(^(?P<message>IKARUS - T3SCAN.*|Engine version:.*|VDB:.*)$)");
+    return p;
+}
+
+static ParserProfile makeWithSecureProfile()
+{
+    // Mirrors packaging/scanners/WithSecure.conf with KConfig escaping
+    // resolved (a single backslash here equals the doubled \\ in the .conf).
+    ParserProfile p;
+    p.id              = QStringLiteral("withsecure");
+    p.infectedPattern = QStringLiteral(
+        R"(^(?P<file>.+): result=(?:infected|pua) infection=(?P<signature>.+)$)");
+    p.summaryPattern  = QStringLiteral(
+        R"(^(?:(?P<scanned>\d+) files? scanned|(?P<count>\d+) files? infected)$)");
+    p.errorPattern    = QStringLiteral(
+        R"(^fsanalyze: failed to process '(?P<file>.+)' \(Code: \d+, Explanation: (?P<message>.+)\)$)");
+    p.progressPattern = QStringLiteral(
+        R"(^(?P<message>Engine versions:.*)$)");
     return p;
 }
 
@@ -328,6 +345,72 @@ private Q_SLOTS:
             "/mnt/archive.zip:hidden_eicar: - by pattern"));
 
         QVERIFY(r[QStringLiteral("type")].toString() != QStringLiteral("infected"));
+    }
+
+    // ── PUA / adware detection (IKARUS + WithSecure) ──────────────────────
+
+    void ikarusDetection_puaAdware()
+    {
+        OutputParser parser;
+        parser.setProfile(makeIkarusProfile());
+
+        // PUA/adware findings carry a category word before "Signature";
+        // without the optional-word allowance these were parsed as raw.
+        const QJsonObject r = parser.parseLine(QStringLiteral(
+            "/tmp/x/PotentiallyUnwanted.exe - Adware Signature 6156084 "
+            "'PUA.TESTFILE.AMTSO' found"));
+
+        QCOMPARE(r[QStringLiteral("type")].toString(),      QStringLiteral("infected"));
+        QCOMPARE(r[QStringLiteral("file")].toString(),
+                 QStringLiteral("/tmp/x/PotentiallyUnwanted.exe"));
+        QCOMPARE(r[QStringLiteral("signature")].toString(),
+                 QStringLiteral("PUA.TESTFILE.AMTSO"));
+    }
+
+    void ikarusVerbose_byAdwarePatternLineIsNotInfected()
+    {
+        OutputParser parser;
+        parser.setProfile(makeIkarusProfile());
+
+        // The secondary "- by <category> Pattern" line accompanies a PUA
+        // finding but is not itself a finding (no Signature/quoted name).
+        const QJsonObject r = parser.parseLine(QStringLiteral(
+            "/tmp/x/PotentiallyUnwanted.exe - by Adware Pattern"));
+
+        QVERIFY(r[QStringLiteral("type")].toString() != QStringLiteral("infected"));
+    }
+
+    void withsecureDetection_infected()
+    {
+        OutputParser parser;
+        parser.setProfile(makeWithSecureProfile());
+
+        const QJsonObject r = parser.parseLine(QStringLiteral(
+            "/tmp/x/eicar.com: result=infected infection=EICAR_Test_File"));
+
+        QCOMPARE(r[QStringLiteral("type")].toString(),      QStringLiteral("infected"));
+        QCOMPARE(r[QStringLiteral("file")].toString(),
+                 QStringLiteral("/tmp/x/eicar.com"));
+        QCOMPARE(r[QStringLiteral("signature")].toString(),
+                 QStringLiteral("EICAR_Test_File"));
+    }
+
+    void withsecureDetection_pua()
+    {
+        OutputParser parser;
+        parser.setProfile(makeWithSecureProfile());
+
+        // fsanalyze reports PUA as result=pua (vs result=infected); it must
+        // still be surfaced as a finding, with the full detection name kept.
+        const QJsonObject r = parser.parseLine(QStringLiteral(
+            "/tmp/x/PotentiallyUnwanted.exe: result=pua "
+            "infection=Application:W32/AMTSOPUATestfile.A"));
+
+        QCOMPARE(r[QStringLiteral("type")].toString(),      QStringLiteral("infected"));
+        QCOMPARE(r[QStringLiteral("file")].toString(),
+                 QStringLiteral("/tmp/x/PotentiallyUnwanted.exe"));
+        QCOMPARE(r[QStringLiteral("signature")].toString(),
+                 QStringLiteral("Application:W32/AMTSOPUATestfile.A"));
     }
 
     void ikarusVerbose_statusLinesAreNotInfected()

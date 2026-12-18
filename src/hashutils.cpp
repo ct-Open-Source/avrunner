@@ -16,6 +16,8 @@
 
 #include <atomic>
 
+#include <fcntl.h>   // posix_fadvise
+
 namespace AVRunner {
 
 // Set from the [Debug] DisableHashing config option via
@@ -48,18 +50,59 @@ bool hashingDisabled()
 /// Hash a QIODevice that is already open for reading.
 /// @p cancel is polled between chunks so a large file aborts promptly; on
 /// cancellation the returned sha256 is left empty (the caller discards it).
+///
+/// When the device is a real file, the kernel is told how we access it: we
+/// read the whole thing once, sequentially, and never again.  POSIX_FADV_
+/// SEQUENTIAL improves readahead; the windowed POSIX_FADV_DONTNEED releases
+/// each already-hashed range so the page cache doesn't fill up with single-use
+/// pages — otherwise hashing large/many findings floods the cache and drives
+/// the system towards swap on RAM-constrained live media.
 static HashResult hashOpenDevice(QIODevice &dev, const std::atomic<bool> *cancel)
 {
     HashResult r;
     r.fileSize = dev.size();
     QCryptographicHash hasher(QCryptographicHash::Sha256);
-    static constexpr qint64 kChunk = 256 * 1024;
+
+    // File descriptor for fadvise hints (-1 for non-file devices → skipped).
+    int fd = -1;
+    if (auto *f = qobject_cast<QFile *>(&dev))
+        fd = f->handle();
+#ifdef POSIX_FADV_SEQUENTIAL
+    if (fd >= 0)
+        ::posix_fadvise(fd, 0, 0, POSIX_FADV_SEQUENTIAL);
+#endif
+
+    static constexpr qint64 kChunk    = 256 * 1024;       // 256 KiB read
+    static constexpr qint64 kDropEvery = 32 * 1024 * 1024; // release every 32 MiB
+    qint64 pos         = 0;   // bytes hashed so far (== read offset)
+    qint64 droppedUpTo = 0;   // offset up to which DONTNEED was already advised
+
     while (!dev.atEnd()) {
         if (cancel && cancel->load(std::memory_order_relaxed))
             return r;   // cancelled mid-file: sha256 stays empty, caller discards
-        hasher.addData(dev.read(kChunk));
+        const QByteArray chunk = dev.read(kChunk);
+        if (chunk.isEmpty())
+            break;      // EOF / read error guard
+        hasher.addData(chunk);
+        pos += chunk.size();
+
+#ifdef POSIX_FADV_DONTNEED
+        // Drop the already-consumed range (behind the read cursor, so never a
+        // readahead page).  Offsets are 256 KiB-aligned here → page-aligned.
+        if (fd >= 0 && pos - droppedUpTo >= kDropEvery) {
+            ::posix_fadvise(fd, droppedUpTo, pos - droppedUpTo,
+                            POSIX_FADV_DONTNEED);
+            droppedUpTo = pos;
+        }
+#endif
     }
+
     r.sha256 = QString::fromLatin1(hasher.result().toHex());
+
+#ifdef POSIX_FADV_DONTNEED
+    if (fd >= 0)
+        ::posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);   // release the remainder
+#endif
     return r;
 }
 
