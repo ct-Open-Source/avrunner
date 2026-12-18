@@ -86,8 +86,8 @@ msgid "Valid 48-digit recovery key"
 msgstr "Gültiger 48-stelliger Wiederherstellungsschlüssel"
 
 #: src/bitlockerdialog.cpp:263
-msgid "%1/48 digits entered"
-msgstr "%1/48 Stellen eingegeben"
+msgid "%1/48 recovery-key digits — or a BitLocker password"
+msgstr "%1/48 Stellen des Wiederherstellungsschlüssels – oder ein BitLocker-Passwort"
 
 #: src/bitlockerdialog.cpp:270
 msgid "Password mode"
@@ -1615,6 +1615,34 @@ msgstr ""
 #: src/mainwindow.cpp:2539
 msgid "Scanners Running"
 msgstr "Scanner laufen"
+
+#: src/mainwindow.cpp:0
+msgid ""
+"A signature update is still running.\n"
+"\n"
+"Do you want to stop it and quit?"
+msgstr ""
+"Es läuft noch ein Signaturupdate.\n"
+"\n"
+"Soll es gestoppt und das Programm beendet werden?"
+
+#: src/mainwindow.cpp:0
+msgid "Update Still Running"
+msgstr "Signaturupdate läuft"
+
+#: src/mainwindow.cpp:0
+msgid ""
+"A scan and a signature update are still running.\n"
+"\n"
+"Do you want to stop them and quit?"
+msgstr ""
+"Es laufen noch ein Scan und ein Signaturupdate.\n"
+"\n"
+"Sollen sie gestoppt und das Programm beendet werden?"
+
+#: src/mainwindow.cpp:0
+msgid "Operations Still Running"
+msgstr "Vorgänge laufen"
 
 #: src/mainwindow.cpp:2540
 msgid "Stop and Quit"

@@ -137,6 +137,25 @@ ProcessController::ProcessController(QObject *parent)
 
 ProcessController::~ProcessController()
 {
+    // Teardown re-entrancy guard.  This object is a value member of ScanSession,
+    // which is a value member of ScannerTab (a widget): when the main window's
+    // widget tree is destroyed, ~ProcessController runs and force-kills any
+    // child process that is still alive — e.g. a hung update (atlantctl) the
+    // user quit through.  The kill()+waitForFinished() below would otherwise let
+    // QProcess emit finished() *right now*, re-entering onProcessFinished() /
+    // onMonitorFinished() / onPostScanFinished() while our collaborators (the
+    // parser's consumers, ScanSession, and the downstream widgets our signals
+    // reach) are already partway through destruction.  That re-entrancy crashed
+    // AVRunner with a jump through a stale pointer when the user quit mid-update.
+    // We are tearing down, so no finished/readyRead/error handling is wanted any
+    // more: silence the process (and file-monitor) signals before killing.
+    // waitForFinished() still reaps the process; blockSignals() only suppresses
+    // Qt signal emission, not the OS-level wait.
+    m_process.blockSignals(true);
+    m_monitorProcess.blockSignals(true);
+    m_postScanProcess.blockSignals(true);
+    m_fileMonitor.blockSignals(true);
+
     // Stop timer first so no new monitor poll is triggered during teardown.
     m_monitorTimer.stop();
     m_fileMonitor.stop();
@@ -1081,6 +1100,15 @@ void ProcessController::startProcess(const QString &binary,
     m_process.setProcessChannelMode(QProcess::SeparateChannels);
     qInfo().noquote() << "Starting:" << program << arguments.join(QLatin1Char(' '));
     m_process.start();
+
+    // Guard against an immediate (synchronous) start failure: if the process
+    // already failed, onErrorOccurred() has finalised the run (Idle +
+    // crashed-style processFinished).  Do not flip to Running or start the
+    // monitor on top of that — a successful start leaves the process in
+    // Starting/Running here, never NotRunning.
+    if (m_process.state() == QProcess::NotRunning)
+        return;
+
     setState(State::Running);
 
     // Start the fanotify-based file monitor for live file-open counting.
@@ -1107,10 +1135,27 @@ void ProcessController::startProcess(const QString &binary,
 void ProcessController::onErrorOccurred(QProcess::ProcessError error)
 {
     if (error == QProcess::FailedToStart) {
-        setState(State::Idle);
         Q_EMIT statusMessage(i18n("Failed to start '%1': %2",
                                   m_process.program(),
                                   m_process.errorString()));
+
+        // The process never ran, so QProcess will NOT emit finished() and
+        // onProcessFinished() never fires.  Without a terminal signal the
+        // ScanSession never builds a report and never emits scanFinished —
+        // and a ScanJob in the sequential pipeline then waits forever at 0%
+        // for a scanner that could not even start (the reported symptom when
+        // a scanner was unable to launch during a multi-scanner run).  Drive
+        // the run to a clean terminal state ourselves: stop the helpers, go
+        // Idle and emit a crashed-style processFinished so the session
+        // finalises (report marked Crashed) and the pipeline advances to the
+        // next scanner instead of hanging.
+        m_killTimer.stop();
+        stopMonitor();
+        stopFileMonitor();
+        if (m_state != State::Idle)
+            setState(State::Idle);
+        Q_EMIT processFinished(-1, QProcess::CrashExit);
+        return;
     }
     // Other errors (Crashed, Timedout, etc.) are handled via onProcessFinished.
 }

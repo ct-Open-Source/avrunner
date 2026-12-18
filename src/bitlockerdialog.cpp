@@ -151,7 +151,10 @@ void BitLockerDialog::setupUi(const WindowsPartition &partition,
     m_keyEdit->setPlaceholderText(
         i18n("Recovery key or BitLocker password"));
     m_keyEdit->setEchoMode(QLineEdit::Password);
-    m_keyEdit->setMaxLength(128);
+    // BitLocker passwords may be up to 256 characters; the 48-digit recovery
+    // key is well within that.  (Was 128, which could silently truncate a long
+    // passphrase.)
+    m_keyEdit->setMaxLength(256);
     m_keyEdit->setMinimumWidth(UiMetrics::chars(this, 40));
 
     auto *toggleBtn = new QPushButton(
@@ -251,27 +254,36 @@ void BitLockerDialog::setupUi(const WindowsPartition &partition,
         if (empty) {
             unlockBtn->setEnabled(false);
             validationLabel->clear();
-        } else if (numeric) {
-            // Recovery key mode: validate 48 digits.
-            const bool valid = isValidRecoveryKey(text);
-            unlockBtn->setEnabled(valid);
-            if (valid) {
-                validationLabel->setText(
-                    QStringLiteral("<span style='color:#007700'>✓ %1</span>")
-                        .arg(i18n("Valid 48-digit recovery key")));
-            } else {
-                const int digits = QString(text)
-                    .remove(QLatin1Char('-')).length();
-                validationLabel->setText(
-                    QStringLiteral("<span style='color:#cc0000'>✗ %1</span>")
-                        .arg(i18n("%1/48 digits entered", digits)));
-            }
-        } else {
-            // Password mode: any non-empty input is accepted.
+        } else if (isValidRecoveryKey(text)) {
+            // A complete 48-digit recovery key.
             unlockBtn->setEnabled(true);
             validationLabel->setText(
                 QStringLiteral("<span style='color:#007700'>✓ %1</span>")
-                    .arg(i18n("Password mode")));
+                    .arg(i18n("Valid 48-digit recovery key")));
+        } else {
+            // Anything else non-empty is treated as a BitLocker password.
+            // A BitLocker password may be purely numeric and much shorter than
+            // 48 digits, so numeric input that is not a full recovery key must
+            // NOT disable the button — otherwise a numeric password can never
+            // be submitted (the reported symptom: the button stayed greyed out
+            // after 8 digits because all-digit input was taken for a recovery
+            // key and gated at 48).
+            unlockBtn->setEnabled(true);
+            if (numeric) {
+                // Ambiguous: a numeric password, or a recovery key still being
+                // typed.  Show digit progress as neutral guidance only — never
+                // as a blocking error, since the button is now enabled.
+                const int digits = QString(text)
+                    .remove(QLatin1Char('-')).length();
+                validationLabel->setText(
+                    QStringLiteral("<span style='color:#888888'>%1</span>")
+                        .arg(i18n("%1/48 recovery-key digits — or a BitLocker password",
+                                  QString::number(digits))));
+            } else {
+                validationLabel->setText(
+                    QStringLiteral("<span style='color:#007700'>✓ %1</span>")
+                        .arg(i18n("Password mode")));
+            }
         }
     });
 

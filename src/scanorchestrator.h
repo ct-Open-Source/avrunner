@@ -191,6 +191,7 @@ private:
     QHash<ScanSession *, UpdateOutcome> m_updateOutcomes; ///< settled scanners
     bool                 m_hasNtfsTargets { false };
     bool                 m_active     { false };  ///< orchestrator has been started
+    bool                 m_sessionsDisconnected { false };  ///< disconnectSessions() ran
     PowerInhibitor       m_inhibitor;
 
     // Pipeline infrastructure (created in startAllScans, destroyed on finish)

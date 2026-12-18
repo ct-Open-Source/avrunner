@@ -2994,6 +2994,19 @@ void MainWindow::onTabContextMenu(const QPoint &pos)
             newEnabled ? QString()
                        : i18n("%1 (disabled – not included in Scan All)",
                               tab->session().profile().displayName));
+        // If a run is in progress, the orchestrator already captured its
+        // session list when it started — this toggle only affects the next
+        // "Scan All", it does NOT skip or stop the current run.  Tell the
+        // user, exactly as the Manage-Scanners dialog does for the same
+        // situation, so a mid-run toggle isn't mistaken for an immediate
+        // effect.
+        if (m_orchestrator && m_orchestrator->isRunning()) {
+            KMessageBox::information(this,
+                i18n("A scan is currently running. The new scanner "
+                     "configuration has been saved and will take effect once "
+                     "the scan finishes."),
+                i18n("Scan in Progress"));
+        }
     } else if (chosen == moveLeftAction) {
         swapScannerTabs(tabIndex, tabIndex - 1);
     } else if (chosen == moveRightAction) {
@@ -3315,24 +3328,56 @@ void MainWindow::closeEvent(QCloseEvent *event)
         return;
     }
 
-    // ── Step 1b: Confirm stopping running scanners ────────────────────
+    // ── Step 1b: Confirm stopping a running scan or update ─────────────
     if (!m_closePending) {
-        bool scannersRunning = m_orchestrator && m_orchestrator->isRunning();
-        if (!scannersRunning) {
-            for (int i = 0; i < m_tabs->count(); ++i) {
-                if (auto *tab = qobject_cast<ScannerTab *>(m_tabs->widget(i))) {
-                    if (tab->controller().state() != ProcessController::State::Idle) {
-                        scannersRunning = true;
-                        break;
-                    }
+        // Distinguish what is actually running so the prompt is honest: a
+        // signature update is not a scan, and saying "Scanners are still
+        // running" during an update misleads.  Per-scanner controllers carry
+        // the run mode directly (RunMode::Update vs Scan).
+        bool anyUpdate = false;
+        bool anyScan   = false;
+        for (int i = 0; i < m_tabs->count(); ++i) {
+            if (auto *tab = qobject_cast<ScannerTab *>(m_tabs->widget(i))) {
+                const auto &ctl = tab->controller();
+                if (ctl.state() != ProcessController::State::Idle) {
+                    if (ctl.runMode() == ProcessController::RunMode::Update)
+                        anyUpdate = true;
+                    else
+                        anyScan = true;
                 }
             }
         }
-        if (scannersRunning) {
+        // The orchestrator can be mid-run while a per-scanner controller is
+        // momentarily Idle between pipeline stages (e.g. file counting before
+        // the scan processes start).  isUpdatingRun() says which kind of run.
+        if (m_orchestrator && m_orchestrator->isRunning()) {
+            if (m_orchestrator->isUpdatingRun())
+                anyUpdate = true;
+            else
+                anyScan = true;
+        }
+
+        if (anyUpdate || anyScan) {
+            // Build the prompt from what is running.  Keep the scan-only text
+            // unchanged (existing translation); add update-only and mixed.
+            QString question;
+            QString title;
+            if (anyUpdate && anyScan) {
+                question = i18n("A scan and a signature update are still "
+                                "running.\n\n"
+                                "Do you want to stop them and quit?");
+                title    = i18n("Operations Still Running");
+            } else if (anyUpdate) {
+                question = i18n("A signature update is still running.\n\n"
+                                "Do you want to stop it and quit?");
+                title    = i18n("Update Still Running");
+            } else {
+                question = i18n("Scanners are still running.\n\n"
+                                "Do you want to stop all scanners and quit?");
+                title    = i18n("Scanners Running");
+            }
             const auto btn = KMessageBox::warningTwoActions(this,
-                i18n("Scanners are still running.\n\n"
-                     "Do you want to stop all scanners and quit?"),
-                i18n("Scanners Running"),
+                question, title,
                 KGuiItem(i18n("Stop and Quit"), QStringLiteral("application-exit")),
                 KStandardGuiItem::cancel());
             if (btn != KMessageBox::PrimaryAction) {

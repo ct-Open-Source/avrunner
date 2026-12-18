@@ -554,6 +554,19 @@ void ScanOrchestrator::stopAll()
 
 void ScanOrchestrator::disconnectSessions()
 {
+    // One-shot.  Borrowed sessions (GUI mode) are owned by their ScannerTabs,
+    // which a deferred scanner-config rebuild (buildTabs(), triggered via
+    // m_pendingScannerRebuild in MainWindow's allFinished handler) may delete
+    // *after* the handler has already called disconnectSessions() and
+    // deleteLater()'d us.  Our own deferred ~ScanOrchestrator then runs later
+    // and would call disconnectSessions() a second time — now iterating
+    // dangling session pointers and crashing in QObject::disconnect().  Guard
+    // against the re-entry: once disconnected, never dereference the (possibly
+    // freed) borrowed sessions again.
+    if (m_sessionsDisconnected)
+        return;
+    m_sessionsDisconnected = true;
+
     for (auto *s : m_sessions) {
         disconnect(s, nullptr, this, nullptr);
     }
