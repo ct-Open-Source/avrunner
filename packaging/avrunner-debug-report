@@ -75,10 +75,12 @@ STAGE="$WORK/$NAME-$TS"
 mkdir -p "$STAGE"
 
 # ── Log files (glob-based; both possible directories) ─────────────────────────
-# Keep these globs in sync with MainWindow's shutdown log copy (collectableLogGlobs).
+# Also collects the THOR Lite HTML report (<host>_thor_<time>.html), which THOR
+# writes into /var/log/avrunner via --rebase-dir (see THOR.conf).
+# Keep these globs in sync with MainWindow's shutdown log copy (logGlobs).
 for dir in /var/log/avrunner /tmp; do
     [ -d "$dir" ] || continue
-    for pat in 'avrunner*.log*' 'avrunner-file-diff*.txt' 'dislocker.log'; do
+    for pat in 'avrunner*.log*' 'avrunner-file-diff*.txt' 'dislocker.log' '*_thor_*.html'; do
         for f in "$dir"/$pat; do
             [ -f "$f" ] || continue
             cp -p "$f" "$STAGE/" 2>/dev/null || true

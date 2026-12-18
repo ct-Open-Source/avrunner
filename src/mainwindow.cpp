@@ -498,6 +498,23 @@ void MainWindow::buildTabs()
         m_consolidated = new ConsolidatedWidget(m_tabs);
         connect(m_consolidated, &ConsolidatedWidget::findingCountChanged,
                 this, &MainWindow::onConsolidatedCountChanged);
+        // Back-fill report-computed SHA-256 hashes into the skipped results view.
+        connect(m_consolidated, &ConsolidatedWidget::skippedHashesUpdated,
+                this, [this](const QList<ReportSkipped> &skipped) {
+            if (!m_skipped)
+                return;
+            SkippedModel *model = m_skipped->skippedModel();
+            for (const ReportSkipped &s : skipped) {
+                // Only settled results; leave un-hashed / size-capped rows as
+                // the clickable "compute" affordance.
+                if (s.sha256.isEmpty()
+                    || s.sha256 == reportHashTooLargeMarker())
+                    continue;
+                model->updateSha256(s.filePath, s.sha256);
+                if (s.fileSize >= 0)
+                    model->updateFileSize(s.filePath, s.fileSize);
+            }
+        });
         // Unlock targets after successful HTML export.
         connect(m_consolidated, &ConsolidatedWidget::htmlExported,
                 this, [this]() { updateTargetLock(); });
@@ -600,6 +617,10 @@ void MainWindow::buildTabs()
     } else {
         m_consolidated->clear();
     }
+
+    // Refresh the report's skipped-hash size cap from config on every rebuild,
+    // so an edit to [General] SkippedHashSizeCapMiB takes effect after reload.
+    m_consolidated->setSkippedHashCapMiB(m_config.skippedHashSizeCapMiB());
 
     m_consolidatedTabIdx = m_tabs->addTab(
         m_consolidated,
@@ -1778,6 +1799,29 @@ bool MainWindow::confirmTargetsNotProtected(const QStringList &targets)
     return btn == KMessageBox::PrimaryAction;
 }
 
+bool MainWindow::confirmTargetsScannable(const QStringList &targets)
+{
+    QStringList unsupported;
+    for (const QString &t : targets)
+        if (TargetListWidget::isNetworkLocation(t))
+            unsupported << t;
+
+    if (unsupported.isEmpty())
+        return true;
+
+    KMessageBox::informationList(this,
+        i18n("The following scan targets are network/KIO locations that "
+             "cannot be scanned directly. A URL such as smb:// and a "
+             "KIO/gvfs mount under /run/user/… are user-private and lazily "
+             "populated, so the scan engines cannot read them.\n\n"
+             "To scan a network share, mount it into the Linux filesystem "
+             "first (for example with mount.cifs) and select the mount point "
+             "as a scan target."),
+        unsupported,
+        i18n("Scan Target Not Supported"));
+    return false;
+}
+
 void MainWindow::onScanAll()
 {
     // Check that targets are set.
@@ -1795,6 +1839,8 @@ void MainWindow::onScanAll()
         return;
     }
     if (!confirmTargetsNotProtected(targets))
+        return;
+    if (!confirmTargetsScannable(targets))
         return;
     QList<ScanSession *> sessions;
     for (int i = 0; i < m_tabs->count(); ++i) {
@@ -1963,15 +2009,49 @@ void MainWindow::onShutdownAfterScan()
     // header section, so the filename doesn't need to carry it again.
     const QString timestamp = QDateTime::currentDateTime()
         .toString(QStringLiteral("yyyy-MM-dd-HHmm"));
-    const QString reportPath = desinfectMountPoint
-        + QStringLiteral("/avrunner-report-") + timestamp + QStringLiteral(".html");
+
+    // Group this run's output in a per-run subdirectory named with the save
+    // timestamp (avrunner_<yyyy-MM-dd-HHmm>), so each scan-&-shutdown lands in
+    // its own folder on DESINFECT_D instead of scattering timestamp-prefixed
+    // files across the root.  Report and logs go together.  Fall back to the
+    // root (with the old timestamp-prefixed names) if the directory cannot be
+    // created — a saved report must never be lost to a mkdir failure.
+    QString outDir = desinfectMountPoint;
+    bool inSubdir = false;
+    {
+        const QString runDir = desinfectMountPoint
+            + QStringLiteral("/avrunner_") + timestamp;
+        if (QDir().mkpath(runDir)) {
+            outDir = runDir;
+            inSubdir = true;
+            qInfo().noquote() << "Shutdown: saving this run to" << runDir;
+        } else {
+            qWarning().noquote() << "Shutdown: could not create" << runDir
+                                 << "— saving to DESINFECT_D root instead";
+        }
+    }
+    // Inside the dated folder the names need no timestamp (the folder carries
+    // it); at the root they keep the timestamp prefix so runs don't clash.
+    // NB: not a ternary — with QT_USE_QSTRINGBUILDER the two branches are
+    // differently-nested QStringBuilder<…> types that cannot unify under ?:.
+    QString reportPath;
+    if (inSubdir)
+        reportPath = outDir + QStringLiteral("/avrunner-report.html");
+    else
+        reportPath = outDir + QStringLiteral("/avrunner-report-") + timestamp
+                   + QStringLiteral(".html");
 
     if (m_consolidated) {
         const auto skippedRows = m_skipped
             ? m_skipped->skippedModel()->collectForReport()
             : QList<ReportSkipped>();
+        // Hash every not-scanned file first (like headless) so the unattended
+        // shutdown report is complete.  This can take a while on a real volume,
+        // but scan-&-shutdown is a deliberate "leave it running" action; the
+        // batch shows a cancellable progress dialog.
         const bool ok = m_consolidated->exportHtmlTo(reportPath, skippedRows,
-                                                     /*silent=*/true);
+                                                     /*silent=*/true,
+                                                     /*hashSkipped=*/true);
         if (ok) {
             qInfo().noquote() << "Shutdown: report saved to" << reportPath;
             setGlobalStatus(
@@ -1994,13 +2074,16 @@ void MainWindow::onShutdownAfterScan()
     // ── Copy log files to DESINFECT_D ─────────────────────────────────
     // Collect the same set as avrunner-debug-report (keep the globs in sync):
     // the main log, the per-scanner avrunner-<id>.log(.1) files, the
-    // file-list-diff logs (only present when LogFileList is active) and the
-    // dislocker log — from both the normal dir and the /tmp fallback.
+    // file-list-diff logs (only present when LogFileList is active), the
+    // dislocker log and the THOR Lite HTML report (<host>_thor_<time>.html,
+    // written into /var/log/avrunner via --rebase-dir) — from both the normal
+    // dir and the /tmp fallback.
     {
         const QStringList logGlobs = {
             QStringLiteral("avrunner*.log*"),
             QStringLiteral("avrunner-file-diff*.txt"),
             QStringLiteral("dislocker.log"),
+            QStringLiteral("*_thor_*.html"),
         };
         QStringList candidates;
         const QStringList logDirs = {
@@ -2018,8 +2101,9 @@ void MainWindow::onShutdownAfterScan()
         }
         for (const QString &src : candidates) {
             const QString baseName = QFileInfo(src).fileName();
-            const QString dest = QStringLiteral("%1/%2-%3")
-                .arg(desinfectMountPoint, timestamp, baseName);
+            const QString dest = inSubdir
+                ? QStringLiteral("%1/%2").arg(outDir, baseName)
+                : QStringLiteral("%1/%2-%3").arg(outDir, timestamp, baseName);
             if (QFile::copy(src, dest))
                 qInfo().noquote() << "Shutdown: saved" << dest;
             else
@@ -2559,6 +2643,9 @@ void MainWindow::startScanForTab(ScannerTab *tab)
     }
 
     if (!confirmTargetsNotProtected(targets))
+        return;
+
+    if (!confirmTargetsScannable(targets))
         return;
 
     // Prevent starting while another pipeline is running.
@@ -3243,6 +3330,31 @@ void MainWindow::closeEvent(QCloseEvent *event)
                         tab->session().stop();
                 }
             }
+        }
+    }
+
+    // ── Step 1c: One-time hint that drives are left mounted ───────────────
+    // Both "keep mounted" and "leave writable" quits leave avrunner's mounts in
+    // place.  Tell the user once (dismissable) that a mounted drive must not be
+    // pulled, and that the clean way to release everything is simply to start
+    // avrunner again.  Only when the quit is committed (past the confirmations)
+    // and there is actually a mount to leave behind.
+    if ((m_keepMounted || m_remountRwOnQuit) && !m_closePending) {
+        const auto parts = m_mountManager.partitions();
+        const bool haveMounts = std::any_of(parts.cbegin(), parts.cend(),
+            [](const WindowsPartition &p) {
+                return p.isMounted
+                    && p.mountPoint.startsWith(MountManager::runtimePrefix());
+            });
+        if (haveMounts) {
+            KMessageBox::information(this,
+                i18n("The drives mounted by AVRunner stay accessible after it "
+                     "closes. Do not remove a drive while it is mounted — this "
+                     "can lose data or corrupt the filesystem. When you are "
+                     "finished, simply start AVRunner again; it will then "
+                     "cleanly unmount all drives."),
+                i18n("Drives Stay Mounted"),
+                QStringLiteral("quit-leaves-drives-mounted"));
         }
     }
 

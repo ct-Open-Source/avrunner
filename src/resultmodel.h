@@ -7,6 +7,7 @@
 
 #include <QAbstractTableModel>
 #include <QList>
+#include <QSet>
 #include <QSortFilterProxyModel>
 
 namespace AVRunner {
@@ -63,6 +64,19 @@ public:
 
     [[nodiscard]] ScanFinding findingAt(int row) const;
 
+    /// Mark @p row as having a SHA-256 computation in flight, so the Hash cell
+    /// shows "calculating…" instead of the clickable "compute" affordance.
+    /// Cleared again by updateSha256().  Used for eagerly-hashed infected rows
+    /// and for on-demand hashing of a skipped row.
+    void setHashPending(int row);
+
+    /// Whether file hashing is enabled at all this session ([Debug]
+    /// DisableHashing / AVRUNNER_DISABLE_HASHING turn it off).  When disabled,
+    /// an un-hashed Hash cell shows a neutral marker rather than an actionable
+    /// "compute" affordance that would do nothing.  Set by ResultWidget so the
+    /// model needs no hashutils dependency (keeps the unit test self-contained).
+    void setHashingEnabled(bool enabled);
+
     /// Called from ResultWidget when the background SHA-256 job finishes.
     void updateSha256(int row, const QString &hex);
 
@@ -73,8 +87,14 @@ public:
     void setVolumeLabel(const QString &label) { m_volumeLabel = label; }
 
 private:
+    /// True while @p row has a hash job in flight.
+    [[nodiscard]] bool hashPending(int row) const
+    { return m_pendingHash.contains(row); }
+
     QList<ScanFinding> m_findings;
     QString m_volumeLabel;
+    QSet<int> m_pendingHash;      ///< Rows with a SHA-256 job in flight.
+    bool m_hashingEnabled { true };
 };
 
 /**

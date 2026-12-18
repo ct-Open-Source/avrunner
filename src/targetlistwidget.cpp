@@ -10,6 +10,8 @@
 
 #include <QApplication>
 #include <QDrag>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QHBoxLayout>
@@ -17,6 +19,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMimeData>
+#include <QUrl>
 #include <QMouseEvent>
 #include <QRegularExpression>
 #include <QSet>
@@ -41,14 +44,26 @@ namespace {
 // leaving the user with no feedback at all.  Local absolute/relative paths
 // and Windows "C:\" forms never contain the "://" sequence, so the match is
 // safe.
-bool looksLikeUrl(const QString &text)
-{
-    static const QRegularExpression re(
-        QStringLiteral("^[A-Za-z][A-Za-z0-9+.\\-]*://"));
-    return re.match(text).hasMatch();
-}
-
 } // namespace
+
+// Detect KIO/network locations that cannot be scanned directly: scheme://
+// URLs (smb://, sftp://, http://, …) and kio-fuse / gvfs mount paths under
+// /run/user/<uid>/.  Both are user-private / lazily populated and unreadable
+// by the (often elevated) scan engines — see the scan-start guard and the
+// per-row editingFinished check.  Local absolute/relative paths and Windows
+// "C:\" forms never contain "://" nor the /run/user/<uid>/kio-fuse|gvfs
+// prefix, so the match is safe.
+bool TargetListWidget::isNetworkLocation(const QString &text)
+{
+    static const QRegularExpression urlRe(
+        QStringLiteral("^[A-Za-z][A-Za-z0-9+.\\-]*://"));
+    if (urlRe.match(text).hasMatch())
+        return true;
+
+    static const QRegularExpression kioRe(
+        QStringLiteral("^/run/user/\\d+/(?:kio-fuse|gvfs|\\.gvfs)(?:/|-|$)"));
+    return kioRe.match(text).hasMatch();
+}
 
 // Forward declaration so DragListWidget can call back into TargetListWidget
 class TargetListWidget;
@@ -119,6 +134,20 @@ protected:
     {
         disarmDrag();
         QListWidget::mouseReleaseEvent(ev);
+    }
+
+    // Accept external file-manager drops (text/uri-list) in addition to the
+    // internal reorder move.  Internal moves carry the item-model MIME, not
+    // URLs, so hasUrls() cleanly distinguishes the two.
+    void dragEnterEvent(QDragEnterEvent *ev) override
+    {
+        if (ev->mimeData()->hasUrls()) { ev->acceptProposedAction(); return; }
+        QListWidget::dragEnterEvent(ev);
+    }
+    void dragMoveEvent(QDragMoveEvent *ev) override
+    {
+        if (ev->mimeData()->hasUrls()) { ev->acceptProposedAction(); return; }
+        QListWidget::dragMoveEvent(ev);
     }
 
     void dropEvent(QDropEvent *ev) override;   // defined after TargetListWidget
@@ -334,6 +363,44 @@ QListWidgetItem *TargetListWidget::addPathRow(const QString &displayText,
     return item;
 }
 
+void TargetListWidget::addDroppedUrls(const QList<QUrl> &urls)
+{
+    QStringList seen = targets();   // for de-duplication against existing rows
+    QStringList rejected;
+    bool added = false;
+
+    for (const QUrl &url : urls) {
+        const QString path = url.toLocalFile();
+        // A non-local URL (smb://, sftp://, …) yields an empty local path;
+        // a kio-fuse/gvfs local path is caught by isNetworkLocation().  Both
+        // cannot be scanned directly.
+        if (path.isEmpty() || isNetworkLocation(path)) {
+            rejected << url.toString();
+            continue;
+        }
+        if (seen.contains(path))
+            continue;               // already a target — skip duplicates
+        addPathRow(path, path);
+        seen << path;
+        added = true;
+    }
+
+    if (added) {
+        ensurePlaceholder();
+        Q_EMIT targetsChanged();
+    }
+
+    if (!rejected.isEmpty()) {
+        KMessageBox::informationList(this,
+            i18n("These dropped items are network/KIO locations and were not "
+                 "added — only local filesystem paths can be scanned. Mount a "
+                 "network share into the Linux filesystem first, then add the "
+                 "mount point as a scan target."),
+            rejected,
+            i18n("Scan Target Not Supported"));
+    }
+}
+
 QListWidgetItem *TargetListWidget::placeholderItem() const
 {
     for (int i = 0; i < m_list->count(); ++i)
@@ -428,6 +495,10 @@ void TargetListWidget::attachRowWidget(QListWidgetItem *item)
     auto *edit = new QLineEdit(container);
     edit->setText(displayText);
     edit->setReadOnly(isPartition);
+    // Let a folder dropped onto the field fall through to the list's drop
+    // handler (which adds it as a target) instead of QLineEdit swallowing it
+    // as literal "file://…" text — which the URL guard would then reject.
+    edit->setAcceptDrops(false);
     if (isPlaceholder)
         edit->setPlaceholderText(i18n("Add path\u2026 (or drag a folder here)"));
     hbox->addWidget(edit, 1);
@@ -520,7 +591,7 @@ void TargetListWidget::attachRowWidget(QListWidgetItem *item)
         connect(edit, &QLineEdit::editingFinished, this,
                 [this, item, edit]() {
             const QString text = edit->text().trimmed();
-            if (!looksLikeUrl(text))
+            if (!isNetworkLocation(text))
                 return;
 
             // editingFinished can fire twice (Enter followed by focus-out);
@@ -532,12 +603,14 @@ void TargetListWidget::attachRowWidget(QListWidgetItem *item)
             KMessageBox::information(this,
                 i18n("AVRunner can mount Windows drives and use local "
                      "filesystem paths as scan targets. The address entered "
-                     "is a URL-style location (for example smb://, http:// or "
-                     "sftp://) and cannot be used as a scan target.\n\n"
-                     "To scan a network share, for example, it must first be "
-                     "mounted into the Linux filesystem tree; it can then be "
-                     "selected here as a scan target."),
-                i18n("Scan Target Format Not Supported"));
+                     "is a network/KIO location (for example smb://, sftp:// "
+                     "or http://, or a KIO/gvfs mount under /run/user/…) and "
+                     "cannot be used as a scan target.\n\n"
+                     "Such locations are user-private and not accessible to "
+                     "the scan engines. To scan a network share, mount it into "
+                     "the Linux filesystem first (for example with mount.cifs); "
+                     "it can then be selected here as a scan target."),
+                i18n("Scan Target Not Supported"));
 
             // Remove the offending row *after* this signal returns: deleting
             // the row now would destroy the RowWidget that owns `edit` while
@@ -577,6 +650,15 @@ void TargetListWidget::attachRowWidget(QListWidgetItem *item)
 
 void DragListWidget::dropEvent(QDropEvent *ev)
 {
+    // External file-manager drop: hand the URLs to the owner, which adds the
+    // local paths and rejects KIO/network URLs.  Never an internal reorder.
+    if (ev->mimeData()->hasUrls()) {
+        if (owner)
+            owner->addDroppedUrls(ev->mimeData()->urls());
+        ev->acceptProposedAction();
+        return;
+    }
+
     // Find the row the drop is aimed at.
     const QModelIndex target = indexAt(ev->position().toPoint());
     if (target.isValid()) {

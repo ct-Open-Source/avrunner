@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <QFileInfo>
 #include <QMetaObject>
 #include <QObject>
 #include <QRunnable>
@@ -91,6 +92,32 @@ void scheduleFileHash(QThreadPool *pool, QObject *context,
             return;   // cancelled — discard the partial result, no post-back
         QMetaObject::invokeMethod(context, [onDone, hr]() {
             onDone(hr);
+        }, Qt::QueuedConnection);
+    });
+    pool->start(job);
+}
+
+/// Schedule a cheap size (stat) lookup for @p filePath on @p pool and deliver
+/// the byte size to @p onDone on the thread that owns @p context.
+///
+/// Unlike scheduleFileHash this does NOT read the file (no SHA-256) — a stat is
+/// metadata only, so this is the cheap way to show a file's size without paying
+/// for a hash.  It is used for not-scanned (skipped) findings, whose size would
+/// otherwise never appear (it used to arrive as a by-product of the now-removed
+/// eager hashing).  @p onDone receives -1 when the path cannot be stat'd.
+///
+/// Like scheduleFileHash, the post-back is dropped if @p context is destroyed;
+/// the caller still drains @p pool (clear() + waitForDone()) before destruction.
+/// A stat opens no handle and returns at once, so it never keeps a mount busy.
+template <typename OnDone>
+void scheduleFileSize(QThreadPool *pool, QObject *context,
+                      const QString &filePath, OnDone onDone)
+{
+    auto *job = QRunnable::create([context, filePath, onDone]() {
+        const QFileInfo fi(filePath);
+        const qint64 size = fi.exists() ? fi.size() : qint64(-1);
+        QMetaObject::invokeMethod(context, [onDone, size]() {
+            onDone(size);
         }, Qt::QueuedConnection);
     });
     pool->start(job);

@@ -11,6 +11,7 @@
 
 QT_FORWARD_DECLARE_CLASS(QLabel)
 QT_FORWARD_DECLARE_CLASS(QToolButton)
+QT_FORWARD_DECLARE_CLASS(QUrl)
 
 namespace AVRunner {
 
@@ -40,6 +41,20 @@ public:
 
     /// All non-empty, valid target paths (passed to the scanner).
     [[nodiscard]] QStringList targets() const;
+
+    /// True if @p text is a KIO/network location that cannot be scanned
+    /// directly: a scheme:// URL (smb://, sftp://, http://, …) or a
+    /// kio-fuse / gvfs mount path under /run/user/<uid>/.  Such locations are
+    /// user-private and lazily populated, so the (often elevated) scan engines
+    /// cannot read them; the user must mount the share into the filesystem
+    /// first.  Static so the scan-start guard can reuse it.
+    [[nodiscard]] static bool isNetworkLocation(const QString &text);
+
+    /// Add local filesystem paths dropped onto the widget (from a file
+    /// manager) as new scan targets.  file:// URLs are translated to local
+    /// paths; non-local / KIO / network URLs are rejected with a guidance
+    /// dialog (see isNetworkLocation()).
+    void addDroppedUrls(const QList<QUrl> &urls);
 
     /// True if at least one valid, non-empty target is set.
     [[nodiscard]] bool hasTargets() const;

@@ -46,6 +46,10 @@ private Q_SLOTS:
     void onProgressReadable();
     void onStderrReadable();
     void onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus);
+    /// Launch/exec-time failures (QProcess::FailedToStart) emit no finished()
+    /// signal, so without this the proxy failing to start was completely
+    /// silent — no avrunner.log entry, only a brief GUI flash.
+    void onProcessError(QProcess::ProcessError error);
 
 private:
     void parseProgressLine(const QByteArray &line);

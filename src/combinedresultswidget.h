@@ -124,6 +124,9 @@ Q_SIGNALS:
 private:
     void setupUi();
     void scheduleHashJob(int row, const QString &filePath);
+    /// Fill a skipped row's Size column from a cheap stat (no hash), so the
+    /// size shows even though not-scanned files are not hashed eagerly.
+    void scheduleSizeJob(const QString &filePath);
     void stretchFileColumn();
     void updateView();           ///< refresh stacked page + filter buttons
     void updateFilterButtons();

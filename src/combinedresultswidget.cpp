@@ -3,6 +3,7 @@
 
 #include "combinedresultswidget.h"
 #include "pathelidedelegate.h"
+#include "findingcellroles.h"
 #include "findingtableview.h"
 #include "uimetrics.h"
 #include "filemanagerlaunch.h"
@@ -114,6 +115,7 @@ CombinedResultsWidget::CombinedResultsWidget(ConsolidatedModel *findingsModel,
     , m_findingsModel(findingsModel)
 {
     m_skippedModel = new SkippedModel(this);
+    m_skippedModel->setHashingEnabled(!hashingDisabled());
     m_hashPool     = new QThreadPool(this);
     m_hashPool->setMaxThreadCount(2);
 
@@ -271,18 +273,30 @@ void CombinedResultsWidget::setupUi()
     connect(m_proxyModel, &QAbstractItemModel::layoutChanged,
             this, [this]() { updateMatchCount(); });
 
-    // Double-click: file column → file manager, hash column → VirusTotal.
+    // Double-click: file column → file manager, hash column → VirusTotal
+    // (populated hash) or on-demand compute (un-hashed skipped file).
     connect(m_tableView, &QTableView::doubleClicked,
             this, [this](const QModelIndex &proxyIdx) {
         if (!proxyIdx.isValid()) return;
         const int col = proxyIdx.column();
+        const QModelIndex src =
+            m_concat->mapToSource(m_proxyModel->mapToSource(proxyIdx));
         if (col == ColHash) {
             const QString hash =
                 proxyIdx.siblingAtColumn(ColHash).data(Qt::UserRole).toString();
-            FindingTableView::openVirusTotal(hash);
+            if (FindingCellRoles::hashIsReal(hash)) {
+                FindingTableView::openVirusTotal(hash);
+            } else if (hash.isEmpty() && !hashingDisabled()
+                       && src.model() == m_skippedModel) {
+                // Skipped files are hashed only on demand.  An explicit click
+                // is never size-capped.
+                const QString path = m_skippedModel->filePathAt(src.row());
+                if (!path.isEmpty()) {
+                    m_skippedModel->setHashPending(path);
+                    scheduleHashJob(src.row(), path);
+                }
+            }
         } else if (col == ColFile) {
-            const QModelIndex src =
-                m_concat->mapToSource(m_proxyModel->mapToSource(proxyIdx));
             QString path;
             if (src.model() == m_findingsModel && m_findingsModel)
                 path = m_findingsModel->filePathAt(src.row());
@@ -322,7 +336,7 @@ void CombinedResultsWidget::setupUi()
         } else if (col == ColHash) {
             const QString hash =
                 proxyIdx.siblingAtColumn(ColHash).data(Qt::UserRole).toString();
-            if (!hash.isEmpty() && hash != QLatin1String("n/a")) {
+            if (FindingCellRoles::hashIsReal(hash)) {
                 menu.addAction(QIcon::fromTheme(QStringLiteral("internet-services")),
                                i18n("Open on VirusTotal"),
                                this, [hash]() {
@@ -332,6 +346,18 @@ void CombinedResultsWidget::setupUi()
                                i18n("Copy hash"),
                                this, [hash]() {
                     QGuiApplication::clipboard()->setText(hash);
+                });
+            } else if (hash.isEmpty() && !hashingDisabled()
+                       && src.model() == m_skippedModel) {
+                const int srcRow = src.row();
+                menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-hex")),
+                               i18n("Compute SHA-256"),
+                               this, [this, srcRow]() {
+                    const QString path = m_skippedModel->filePathAt(srcRow);
+                    if (!path.isEmpty()) {
+                        m_skippedModel->setHashPending(path);
+                        scheduleHashJob(srcRow, path);
+                    }
                 });
             }
         } else if (col == ColMiddle) {
@@ -359,7 +385,13 @@ void CombinedResultsWidget::addSkipped(const QString &scannerName,
     const int newCount = m_skippedModel->skippedCount();
 
     if (newCount != oldCount) {
-        scheduleHashJob(newCount - 1, finding.file);
+        // Not-scanned files are no longer hashed eagerly: their SHA-256 is
+        // computed on demand (a click in the Hash column) or in a batch at
+        // report-export time.  This removes the dominant post-scan hashing
+        // load on real volumes (thousands of skipped files).  We still fill the
+        // Size via a cheap stat (no hash) — it used to arrive only as a
+        // by-product of the (now removed) eager hashing.
+        scheduleSizeJob(finding.file);
         Q_EMIT skippedCountChanged(newCount);
     }
     // updateView() runs via the concat's rowsInserted signal.
@@ -374,6 +406,9 @@ void CombinedResultsWidget::clear()
 {
     m_hashPool->clear();
     m_skippedModel->clear();
+    // Reflect this session's hashing gate so un-hashed cells show either the
+    // actionable "compute" affordance or a neutral marker (when disabled).
+    m_skippedModel->setHashingEnabled(!hashingDisabled());
     m_filterEdit->clear();
     m_hashTotal = 0;
     m_hashDone  = 0;
@@ -435,6 +470,20 @@ void CombinedResultsWidget::updateMatchCount()
         ? QString::number(total)
         : i18nc("filter match count: visible / total", "%1 / %2",
                 visible, total));
+}
+
+void CombinedResultsWidget::scheduleSizeJob(const QString &filePath)
+{
+    const QString localPath = filePath.startsWith(QLatin1String("file://"))
+        ? QUrl(filePath).toLocalFile()
+        : filePath;
+
+    // Key the model update by the original path (that is how addSkipped stored
+    // the row); stat the resolved local path.
+    scheduleFileSize(m_hashPool, this, localPath, [this, filePath](qint64 size) {
+        if (size >= 0)
+            m_skippedModel->updateFileSize(filePath, size);
+    });
 }
 
 void CombinedResultsWidget::scheduleHashJob(int /*row*/, const QString &filePath)

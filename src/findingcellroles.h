@@ -134,5 +134,24 @@ namespace FindingCellRoles {
     return hashLinkToolTip(sha256);
 }
 
+// \u2500\u2500 On-demand ("compute") affordance \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+// For not-scanned (skipped) files the SHA-256 is no longer computed eagerly
+// during the scan (that was the dominant source of post-scan hashing load).
+// Instead the Hash cell offers a clickable "compute" affordance; the view
+// hashes that one file on demand (an explicit click is never size-capped).
+
+/// DisplayRole text for an un-hashed, non-pending Hash cell: a short,
+/// clickable label prompting the user to compute the hash on demand.
+[[nodiscard]] inline QString hashComputeLabel()
+{
+    return i18n("compute");
+}
+
+/// ToolTipRole for the "compute" affordance.
+[[nodiscard]] inline QVariant hashComputeToolTip()
+{
+    return i18n("Double-click to compute the SHA-256 hash of this file.");
+}
+
 } // namespace FindingCellRoles
 } // namespace AVRunner

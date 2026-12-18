@@ -46,9 +46,28 @@ is_avrunner_mount() {
     return 1
 }
 
+# Helper: returns 0 (true) if $1 itself, or anything under $1/, is still a
+# mount point.  Used to make absolutely sure we never rm -rf a directory that
+# still has a filesystem mounted inside it — doing so would recurse into the
+# mounted volume and delete the user's files (how a leftover exFAT/VFAT stick
+# got wiped; cf. the /boot/efi incident).
+has_mount_under() {
+    findmnt -rn -o TARGET 2>/dev/null | awk -v d="$1" '
+        $0 == d || index($0, d "/") == 1 { found = 1 }
+        END { exit(found ? 0 : 1) }
+    '
+}
+
 # Collect relevant entries from /proc/mounts
 # Fields: device mountpoint fstype options dump pass
-NTFS_MOUNTS=""
+#
+# TOP_MOUNTS holds the top filesystem layer of EVERY avrunner mount, whatever
+# its type — ntfs/ntfs3, ntfs-3g (fuseblk), AND exfat/vfat/fat.  Earlier this
+# list was limited to ntfs/fuseblk, so a leftover exFAT/VFAT mount was never
+# unmounted and the rm -rf in Step 4 then descended into the still-mounted
+# stick and deleted its files.  Only the dislocker FUSE layer is handled
+# separately (Step 3), because it must come down after its loop device.
+TOP_MOUNTS=""
 LOOP_DEVS=""
 FUSE_MOUNTS=""
 
@@ -56,21 +75,26 @@ while read -r device mountpoint fstype rest; do
     is_avrunner_mount "$mountpoint" || continue
     is_skipped "$mountpoint" && continue
     case "$fstype" in
-        ntfs|ntfs3|fuseblk)
-            NTFS_MOUNTS="$NTFS_MOUNTS $mountpoint"
+        fuse.dislocker-fuse)
+            FUSE_MOUNTS="$FUSE_MOUNTS $mountpoint"
+            ;;
+        *)
+            TOP_MOUNTS="$TOP_MOUNTS $mountpoint"
             case "$device" in
                 /dev/loop*) LOOP_DEVS="$LOOP_DEVS $device" ;;
             esac
             ;;
-        fuse.dislocker-fuse)
-            FUSE_MOUNTS="$FUSE_MOUNTS $mountpoint"
-            ;;
     esac
 done < /proc/mounts
 
-# Step 1: unmount NTFS/fuseblk layers
-for mp in $NTFS_MOUNTS; do
-    /bin/umount "$mp" 2>/dev/null || true
+# Step 1: unmount every top-layer avrunner mount, deepest path first (so nested
+# mounts come out cleanly).  A busy mount falls back to a lazy umount, which
+# detaches it from the directory tree at once — so a later rm can no longer see
+# (or descend into) the filesystem even if its final cleanup is deferred.
+for mp in $(printf '%s\n' $TOP_MOUNTS \
+            | awk 'NF { n = gsub(/\//, "/"); print n " " $0 }' \
+            | sort -rn | cut -d" " -f2-); do
+    /bin/umount "$mp" 2>/dev/null || /bin/umount -l "$mp" 2>/dev/null || true
 done
 
 # Step 2: detach loop devices
@@ -80,20 +104,29 @@ done
 
 # Step 3: unmount dislocker FUSE layers
 for mp in $FUSE_MOUNTS; do
-    /bin/umount "$mp" 2>/dev/null || true
+    /bin/umount "$mp" 2>/dev/null || /bin/umount -l "$mp" 2>/dev/null || true
 done
 
 # Step 4: remove leftover avrunner-* directories
-# Use rm -rf only as last resort — try rmdir first to catch
-# directories that still have active mounts (rmdir will fail).
+# Two layers of protection against ever deleting a user's files by recursing
+# into a still-mounted volume:
+#   1. Skip the whole directory if findmnt still reports a mount under it.
+#   2. Even then, rm -rf only with --one-file-system, so it can never cross
+#      into a mounted filesystem.
+# rmdir (empty dirs only) is tried first regardless.
 for pfx in $PREFIXES; do
     for dir in "${pfx}"*; do
         [ -d "$dir" ] || continue
         is_skipped "$dir" && continue
+        if has_mount_under "$dir"; then
+            echo "avrunner-cleanup: '$dir' still has an active mount — not removing" >&2
+            continue
+        fi
         # Try rmdir recursively (safe — only removes empty dirs).
         find "$dir" -depth -type d -exec rmdir {} + 2>/dev/null
-        # If the top-level dir still exists, force-remove it.
-        [ -d "$dir" ] && rm -rf "$dir"
+        # If the top-level dir still exists, force-remove it — but never across
+        # a mount boundary (--one-file-system).
+        [ -d "$dir" ] && rm -rf --one-file-system "$dir"
     done
 done
 

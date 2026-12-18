@@ -69,15 +69,24 @@ QVariant SkippedModel::data(const QModelIndex &index, int role) const
             return r.scanners.size();
         case ColSize:
             if (r.fileSize < 0)
-                return r.sha256.isEmpty() ? QVariant(QStringLiteral("\u2026"))
-                                          : QVariant();
+                // "\u2026" only while a hash (and thus the size) is in flight.
+                return r.hashPending ? QVariant(QStringLiteral("\u2026"))
+                                     : QVariant();
             return formatFileSize(r.fileSize);
         case ColHash:
-            if (r.sha256.isEmpty())
+            if (!r.sha256.isEmpty()) {
+                if (r.sha256 == QLatin1String("n/a"))
+                    return QStringLiteral("n/a");
+                return QString(r.sha256.left(16) + QStringLiteral("\u2026"));
+            }
+            // Not-scanned files are not hashed eagerly: offer an on-demand
+            // "compute" affordance (unless a click already started one, or
+            // hashing is disabled this session).
+            if (r.hashPending)
                 return QStringLiteral("\u2026");
-            if (r.sha256 == QLatin1String("n/a"))
-                return QStringLiteral("n/a");
-            return QString(r.sha256.left(16) + QStringLiteral("\u2026"));
+            if (m_hashingEnabled)
+                return FindingCellRoles::hashComputeLabel();
+            return QStringLiteral("\u2014");
         default: break;
         }
     }
@@ -100,7 +109,9 @@ QVariant SkippedModel::data(const QModelIndex &index, int role) const
             return list.join(QLatin1Char('\n'));
         }
         case ColHash:
-            return FindingCellRoles::hashLinkToolTip(r.sha256);
+            if (r.sha256.isEmpty() && !r.hashPending && m_hashingEnabled)
+                return FindingCellRoles::hashComputeToolTip();
+            return FindingCellRoles::hashToolTip(r.sha256);
         case ColSize:
             return FindingCellRoles::sizeToolTip(r.fileSize);
         default: break;
@@ -120,6 +131,9 @@ QVariant SkippedModel::data(const QModelIndex &index, int role) const
             const QVariant link = FindingCellRoles::hashForeground(r.sha256);
             if (link.isValid())
                 return link;
+            // The "compute" affordance is clickable too → same link colour.
+            if (r.sha256.isEmpty() && !r.hashPending && m_hashingEnabled)
+                return FindingCellRoles::hashLinkColor();
         }
         // Whole row by type, consistent with the per-scanner view; every
         // row here is a skipped / not-scanned file.  The scanner count is
@@ -187,8 +201,33 @@ void SkippedModel::updateSha256(const QString &filePath, const QString &hex)
     if (it == m_indexByPath.end()) return;
     const int row = it.value();
     m_rows[row].sha256 = hex;
+    m_rows[row].hashPending = false;
     const QModelIndex idx = index(row, ColHash);
-    Q_EMIT dataChanged(idx, idx, {Qt::DisplayRole, Qt::ToolTipRole, Qt::UserRole});
+    Q_EMIT dataChanged(idx, idx, {Qt::DisplayRole, Qt::ToolTipRole, Qt::UserRole,
+                                   Qt::ForegroundRole});
+}
+
+void SkippedModel::setHashPending(const QString &filePath)
+{
+    const QString normalised = normalisePath(filePath);
+    auto it = m_indexByPath.find(normalised);
+    if (it == m_indexByPath.end()) return;
+    const int row = it.value();
+    if (m_rows[row].hashPending)
+        return;
+    m_rows[row].hashPending = true;
+    Q_EMIT dataChanged(index(row, ColSize), index(row, ColHash),
+                       {Qt::DisplayRole, Qt::ToolTipRole, Qt::ForegroundRole});
+}
+
+void SkippedModel::setHashingEnabled(bool enabled)
+{
+    if (m_hashingEnabled == enabled)
+        return;
+    m_hashingEnabled = enabled;
+    if (!m_rows.isEmpty())
+        Q_EMIT dataChanged(index(0, ColHash), index(m_rows.size() - 1, ColHash),
+                           {Qt::DisplayRole, Qt::ToolTipRole, Qt::ForegroundRole});
 }
 
 void SkippedModel::updateFileSize(const QString &filePath, qint64 bytes)

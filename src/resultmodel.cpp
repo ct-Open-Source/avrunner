@@ -58,15 +58,26 @@ QVariant ResultModel::data(const QModelIndex &index, int role) const
         case ColStatus:    return f.status;
         case ColSize:
             if (f.fileSize < 0)
-                return f.sha256.isEmpty() ? QVariant(QStringLiteral("\u2026"))
-                                          : QVariant();
+                // Show the "\u2026" placeholder only while a hash (and thus the
+                // size) is actually in flight; otherwise leave the cell blank.
+                return hashPending(index.row()) ? QVariant(QStringLiteral("\u2026"))
+                                                : QVariant();
             return formatFileSize(f.fileSize);
         case ColHash:
-            if (f.sha256.isEmpty())
+            if (!f.sha256.isEmpty()) {
+                if (f.sha256 == QLatin1String("n/a"))
+                    return i18n("n/a");
+                return QVariant(QStringLiteral("%1\u2026").arg(f.sha256.left(16)));
+            }
+            // Empty hash: either a job is in flight (calculating) or none was
+            // scheduled.  Not-scanned files are no longer hashed eagerly, so
+            // offer an on-demand "compute" affordance instead of a spinner
+            // that would never resolve.
+            if (hashPending(index.row()))
                 return i18n("calculating\u2026");
-            if (f.sha256 == QLatin1String("n/a"))
-                return i18n("n/a");
-            return QVariant(QStringLiteral("%1\u2026").arg(f.sha256.left(16)));
+            if (m_hashingEnabled)
+                return FindingCellRoles::hashComputeLabel();
+            return QStringLiteral("\u2014");
         default: break;
         }
     }
@@ -79,6 +90,10 @@ QVariant ResultModel::data(const QModelIndex &index, int role) const
         case ColSize:
             return FindingCellRoles::sizeToolTip(f.fileSize);
         case ColHash:
+            // Pending / populated / "n/a" use the shared tooltip; an un-hashed
+            // cell that is actionable gets the "compute" hint instead.
+            if (f.sha256.isEmpty() && !hashPending(index.row()) && m_hashingEnabled)
+                return FindingCellRoles::hashComputeToolTip();
             return FindingCellRoles::hashToolTip(f.sha256);
         case ColSignature: {
             // Full signature (Infected) or skip reason (Skipped) so the
@@ -108,6 +123,9 @@ QVariant ResultModel::data(const QModelIndex &index, int role) const
             const QVariant link = FindingCellRoles::hashForeground(f.sha256);
             if (link.isValid())
                 return link;
+            // The "compute" affordance is clickable too → same link colour.
+            if (f.sha256.isEmpty() && !hashPending(index.row()) && m_hashingEnabled)
+                return FindingCellRoles::hashLinkColor();
         }
         // Whole row by type: infected → red, skipped → orange.
         return FindingCellRoles::typeForeground(
@@ -151,6 +169,7 @@ void ResultModel::setFindings(const QList<ScanFinding> &findings)
 {
     beginResetModel();
     m_findings = findings;
+    m_pendingHash.clear();
     endResetModel();
 }
 
@@ -158,7 +177,31 @@ void ResultModel::clear()
 {
     beginResetModel();
     m_findings.clear();
+    m_pendingHash.clear();
     endResetModel();
+}
+
+void ResultModel::setHashPending(int row)
+{
+    if (row < 0 || row >= m_findings.size())
+        return;
+    if (m_pendingHash.contains(row))
+        return;                       // already pending — nothing to repaint
+    m_pendingHash.insert(row);
+    // Repaint Size..Hash (the pending state drives both columns' placeholder).
+    Q_EMIT dataChanged(index(row, ColSize), index(row, ColHash),
+                       {Qt::DisplayRole, Qt::ToolTipRole, Qt::ForegroundRole});
+}
+
+void ResultModel::setHashingEnabled(bool enabled)
+{
+    if (m_hashingEnabled == enabled)
+        return;
+    m_hashingEnabled = enabled;
+    if (!m_findings.isEmpty())
+        Q_EMIT dataChanged(index(0, ColHash),
+                           index(m_findings.size() - 1, ColHash),
+                           {Qt::DisplayRole, Qt::ToolTipRole, Qt::ForegroundRole});
 }
 
 ScanFinding ResultModel::findingAt(int row) const
@@ -173,6 +216,7 @@ void ResultModel::updateSha256(int row, const QString &hex)
     if (row < 0 || row >= m_findings.size())
         return;
     m_findings[row].sha256 = hex;
+    m_pendingHash.remove(row);
     const QModelIndex idx = index(row, ColHash);
     Q_EMIT dataChanged(idx, idx, {Qt::DisplayRole, Qt::ToolTipRole,
                                    Qt::UserRole, Qt::ForegroundRole});

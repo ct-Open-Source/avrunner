@@ -380,6 +380,18 @@ int AVConfig::maxFileSizeMiB() const
     return gen.readEntry("MaxFileSizeMiB", 0);
 }
 
+int AVConfig::skippedHashSizeCapMiB() const
+{
+    // Size cap for the on-export hashing of not-scanned files.  Files larger
+    // than this are left "not computed (too large)" when the user picks the
+    // capped option in the report export dialog, so a handful of huge files
+    // (pagefile.sys, *.wim, …) don't make report generation read tens of GB.
+    // Optional key with a sane default; a value <= 0 is treated as the default.
+    KConfigGroup gen = m_config->group(QStringLiteral("General"));
+    const int v = gen.readEntry("SkippedHashSizeCapMiB", 256);
+    return v > 0 ? v : 256;
+}
+
 void AVConfig::setMaxFileSizeMiB(int mib)
 {
     KConfigGroup gen = m_config->group(QStringLiteral("General"));

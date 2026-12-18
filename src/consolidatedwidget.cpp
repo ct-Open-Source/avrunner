@@ -5,21 +5,32 @@
 #include "desinfectdmount.h"
 #include "filemanagerlaunch.h"
 #include "fileactions.h"
+#include "findingcellroles.h"
 #include "hashutils.h"
 #include "htmlreportgenerator.h"
 #include "pathutils.h"
 #include "workflowstepper.h"
 #include "lifecycle_debug.h"
 
+#include <algorithm>
+
 #include <KGuiItem>
 #include <KLocalizedString>
 #include <KMessageBox>
 #include <KStandardGuiItem>
 
+#include <QCheckBox>
 #include <QClipboard>
+#include <QCursor>
 #include <QBuffer>
+#include <QCoreApplication>
 #include <QDesktopServices>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFont>
 #include <QIcon>
 #include <QJsonArray>
@@ -36,10 +47,14 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QProgressDialog>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QRunnable>
 #include <QSortFilterProxyModel>
 #include <QStackedWidget>
+#include <QUrl>
+#include <QWindow>
 
 #include <QTableView>
 #include <QTextStream>
@@ -47,6 +62,12 @@
 #include <QVBoxLayout>
 
 namespace AVRunner {
+
+/// file:// URI (ESET lslog) → local path; plain paths pass through.
+static QString toLocalPath(const QString &s)
+{
+    return s.startsWith(QLatin1String("file://")) ? QUrl(s).toLocalFile() : s;
+}
 
 ConsolidatedWidget::ConsolidatedWidget(QWidget *parent)
     : QWidget(parent)
@@ -143,9 +164,16 @@ void ConsolidatedWidget::exportHtml(const QList<ReportSkipped> &skipped)
 
 bool ConsolidatedWidget::exportHtmlTo(const QString &path,
                                       const QList<ReportSkipped> &skipped,
-                                      bool silent)
+                                      bool silent,
+                                      bool hashSkipped)
 {
     m_currentSkipped = skipped;
+    // Scan-&-shutdown wants a complete report like headless: hash every
+    // not-scanned file first (no size cap).  Runs the same cancellable,
+    // progress-reporting batch as the interactive export; it is a no-op when
+    // nothing still needs a hash.
+    if (hashSkipped)
+        computeSkippedHashes(/*applyCap=*/false);
     return exportHtmlFile(path, m_currentSkipped, silent);
 }
 
@@ -572,6 +600,38 @@ void ConsolidatedWidget::onExportHtml()
         return;
     }
 
+    // Not-scanned files are no longer hashed during the scan, so some skipped
+    // rows reach the report without a SHA-256.  Offer to compute them now
+    // (bounded by a size cap, or all of them) — opt-in, so the common export
+    // stays fast.  Returns Cancelled if the user backs out entirely.
+    // Sum the sizes up front (stat only, metadata) so the dialog can name the
+    // concrete amount that "include all files" would read, and cache each size
+    // on the row so the hashing batch's cap check does not stat again.  A wait
+    // cursor signals that this (brief) pass is working — it runs before any
+    // dialog is up, so without it the window would look frozen.
+    int missing = 0;
+    qint64 missingBytes = 0;
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    for (ReportSkipped &s : m_currentSkipped) {
+        if (FindingCellRoles::hashIsReal(s.sha256)
+            || s.sha256 == QStringLiteral("—"))   // archive member: n/a by design
+            continue;
+        ++missing;
+        const QFileInfo fi(toLocalPath(s.filePath));
+        if (fi.exists()) {
+            s.fileSize = fi.size();
+            missingBytes += fi.size();
+        }
+    }
+    QGuiApplication::restoreOverrideCursor();
+
+    SkippedHashChoice choice = SkippedHashChoice::Skip;
+    if (missing > 0) {
+        choice = askSkippedHashChoice(missing, missingBytes);
+        if (choice == SkippedHashChoice::Cancelled)
+            return;
+    }
+
     // Default destination: DESINFECT_D if present (mount it via the
     // avrunner Polkit helper if needed — proceeds silently thanks to
     // 50-avrunner.rules).  Falls back to the working directory if
@@ -602,11 +662,181 @@ void ConsolidatedWidget::onExportHtml()
         i18n("HTML files (*.html);;JSON files (*.json);;All files (*)"));
     if (path.isEmpty()) return;
 
+    // Run the opt-in hashing batch (fills m_currentSkipped in place) now that
+    // the user has committed to a destination.  Cancelling the batch still
+    // proceeds to write the report with whatever hashes completed.
+    if (choice == SkippedHashChoice::Capped || choice == SkippedHashChoice::All)
+        computeSkippedHashes(/*applyCap=*/choice == SkippedHashChoice::Capped);
+
     if (path.endsWith(QLatin1String(".json"), Qt::CaseInsensitive)) {
         exportJson(path, m_currentSkipped);
     } else {
         exportHtmlFile(path, m_currentSkipped, /*silent=*/false);
     }
+}
+
+ConsolidatedWidget::SkippedHashChoice
+ConsolidatedWidget::askSkippedHashChoice(int missingCount, qint64 missingBytes)
+{
+    QDialog dlg(this);
+    dlg.setWindowTitle(i18n("Hash Not-Scanned Files"));
+
+    auto *lay = new QVBoxLayout(&dlg);
+
+    auto *intro = new QLabel(
+        i18np("The hash computation was skipped for %1 file. "
+              "AVRunner can do it now for the report.",
+              "The hash computation was skipped for %1 files. "
+              "AVRunner can do it now for the report.",
+              missingCount),
+        &dlg);
+    intro->setWordWrap(true);
+    lay->addWidget(intro);
+
+    auto *cb = new QCheckBox(
+        i18n("Compute the SHA-256 hashes now"), &dlg);
+    cb->setChecked(true);
+    lay->addWidget(cb);
+
+    // Indented all/cap choice; the cap is the safe default so a handful of
+    // huge files (pagefile.sys, *.wim, …) don't stall the export.  Name the
+    // concrete amount "all files" would read, rather than a vague warning.
+    auto *rbCap = new QRadioButton(
+        i18n("Skip files larger than %1 MB",
+             QString::number(m_skippedHashCapMiB)), &dlg);
+    auto *rbAll = new QRadioButton(
+        missingBytes > 0
+            ? i18n("Include all files (read ~%1)", formatFileSize(missingBytes))
+            : i18n("Include all files"), &dlg);
+    rbCap->setChecked(true);
+
+    auto *radioBox = new QWidget(&dlg);
+    auto *radioLay = new QVBoxLayout(radioBox);
+    radioLay->setContentsMargins(24, 0, 0, 0);
+    radioLay->addWidget(rbCap);
+    radioLay->addWidget(rbAll);
+    lay->addWidget(radioBox);
+
+    connect(cb, &QCheckBox::toggled, radioBox, &QWidget::setEnabled);
+    radioBox->setEnabled(cb->isChecked());
+
+    auto *buttons = new QDialogButtonBox(
+        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    lay->addWidget(buttons);
+
+    if (dlg.exec() != QDialog::Accepted)
+        return SkippedHashChoice::Cancelled;
+    if (!cb->isChecked())
+        return SkippedHashChoice::Skip;
+    return rbAll->isChecked() ? SkippedHashChoice::All
+                              : SkippedHashChoice::Capped;
+}
+
+void ConsolidatedWidget::computeSkippedHashes(bool applyCap)
+{
+    const qint64 capBytes = qint64(m_skippedHashCapMiB) * 1024LL * 1024LL;
+
+    // Pre-pass: mark over-cap files as "not computed (too large)" and build the
+    // worklist of entries that still need a hash.
+    QList<int> work;
+    for (int i = 0; i < m_currentSkipped.size(); ++i) {
+        ReportSkipped &s = m_currentSkipped[i];
+        if (FindingCellRoles::hashIsReal(s.sha256)
+            || s.sha256 == QStringLiteral("—"))
+            continue;                        // already hashed / archive member
+        if (applyCap) {
+            // Reuse the size cached by onExportHtml's pre-pass; only stat here
+            // if it is still unknown (e.g. a path that did not exist then).
+            qint64 sz = s.fileSize;
+            if (sz < 0)
+                sz = QFileInfo(toLocalPath(s.filePath)).size();
+            if (sz > capBytes) {
+                s.sha256 = reportHashTooLargeMarker();
+                if (s.fileSize < 0)
+                    s.fileSize = sz;
+                continue;
+            }
+        }
+        work.append(i);
+    }
+    if (work.isEmpty())
+        return;
+
+    // Hash smallest files first: the bar then advances quickly at the start
+    // (many small files clear fast), giving immediate visible motion, and the
+    // few big files land at the end instead of stalling it up front.  Sizes are
+    // the ones cached by onExportHtml's pre-pass; an unknown size (-1, usually a
+    // missing/garbled path that fails fast) sorts first.
+    std::sort(work.begin(), work.end(), [this](int a, int b) {
+        // Unknown size (-1) counts as 0 (sorts first).  Plain comparison, not
+        // qMax<qint64>(0, …), to avoid the Promoted-overload ambiguity QtGlobal's
+        // qMin/qMax/qBound hit with a mixed int/qint64 literal (see CLAUDE.md).
+        const qint64 sa = m_currentSkipped[a].fileSize < 0
+            ? 0 : m_currentSkipped[a].fileSize;
+        const qint64 sb = m_currentSkipped[b].fileSize < 0
+            ? 0 : m_currentSkipped[b].fileSize;
+        return sa < sb;
+    });
+
+    // A wait cursor covers the brief span until the window is on screen — on the
+    // first export the OS content cache is cold, so even getting the dialog up
+    // can take a moment; the cursor makes clear the program is working.
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+
+    QProgressDialog dlg(
+        i18n("Computing SHA-256 hashes for not-scanned files…"),
+        i18n("Cancel"), 0, work.size(), this);
+    dlg.setWindowTitle(i18n("Report"));
+    dlg.setWindowModality(Qt::WindowModal);
+    dlg.setMinimumDuration(0);
+    dlg.setValue(0);
+    dlg.show();
+    dlg.raise();
+    // The real fix for the first-run gap: do NOT start the (blocking, cold-cache)
+    // first hash until the window is actually mapped and painted.  A fixed
+    // processEvents() budget was unreliable because window mapping on Wayland/KWin
+    // is an async compositor round-trip that may not finish within it — so the
+    // window only appeared *after* the first slow hash, looking like a freeze.
+    // Spin the event loop until the backing window reports it is exposed (bounded,
+    // so a platform that never reports exposure cannot hang us).
+    QElapsedTimer paintTimer;
+    paintTimer.start();
+    while (paintTimer.elapsed() < 2000
+           && (!dlg.windowHandle() || !dlg.windowHandle()->isExposed())) {
+        QCoreApplication::processEvents(
+            QEventLoop::AllEvents | QEventLoop::WaitForMoreEvents, 50);
+    }
+    QGuiApplication::restoreOverrideCursor();
+
+    // Synchronous, but responsive: the per-file label + processEvents() keep the
+    // dialog live and let Cancel register.  Cancellation takes effect at the
+    // next file boundary (the current file finishes first); with the size cap in
+    // force each file is bounded, so this stays snappy.  Entries not reached
+    // stay un-hashed and render as "not computed".
+    for (int n = 0; n < work.size(); ++n) {
+        if (dlg.wasCanceled())
+            break;
+        ReportSkipped &s = m_currentSkipped[work[n]];
+        const QString name = QFileInfo(toLocalPath(s.filePath)).fileName();
+        dlg.setLabelText(s.fileSize >= 0
+            ? i18n("Hashing %1 (%2)…", name, formatFileSize(s.fileSize))
+            : i18n("Hashing %1…", name));
+        dlg.setValue(n);
+        QCoreApplication::processEvents();
+        const HashResult hr = computeFileHash(toLocalPath(s.filePath));
+        s.sha256 = hr.sha256;
+        if (hr.fileSize >= 0)
+            s.fileSize = hr.fileSize;
+        if (hr.isError)
+            ++m_hashErrors;
+    }
+    dlg.setValue(work.size());
+
+    // Back-fill the just-computed hashes into the live results view, so the
+    // skipped table no longer shows "compute" for files the report now has.
+    Q_EMIT skippedHashesUpdated(m_currentSkipped);
 }
 
 bool ConsolidatedWidget::exportHtmlFile(const QString &path,

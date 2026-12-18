@@ -24,6 +24,31 @@
 
 namespace AVRunner {
 
+/// Render the inner HTML of a report Hash cell for every state: a real hash
+/// (VirusTotal link), "n/a" (unreadable), em-dash (archive member), the
+/// too-large marker, and the empty "not computed" case (a not-scanned file
+/// whose hash was never requested, or the batch was cancelled before reaching
+/// it).  Not-scanned files are no longer hashed during the scan, so the
+/// not-computed states are the common ones in the skipped table.
+static QString hashCellHtml(const QString &sha256)
+{
+    if (!sha256.isEmpty()
+        && sha256 != QLatin1String("n/a")
+        && sha256 != QStringLiteral("—")
+        && sha256 != reportHashTooLargeMarker()) {
+        return QStringLiteral(
+            "<a href=\"https://www.virustotal.com/gui/file/%1\">%2…</a>")
+            .arg(sha256, sha256.left(16));
+    }
+    if (sha256 == QLatin1String("n/a"))
+        return i18n("n/a");
+    if (sha256 == QStringLiteral("—"))
+        return QStringLiteral("—");
+    if (sha256 == reportHashTooLargeMarker())
+        return i18n("not computed (too large)");
+    return i18n("not computed");
+}
+
 QList<ReportFinding> collectFindings(
     const QList<QPair<QString, ScanResult>> &results,
     int &hashErrors)
@@ -362,18 +387,7 @@ QString generateHtmlReport(
         const QString sizeCell = formatFileSize(f.fileSize);
 
         // Hash
-        QString hashCell;
-        const bool isRealHash = !f.sha256.isEmpty()
-            && f.sha256 != QLatin1String("n/a")
-            && f.sha256 != QStringLiteral("\u2014");
-        if (isRealHash)
-            hashCell = QStringLiteral(
-                "<a href=\"https://www.virustotal.com/gui/file/%1\">%2\u2026</a>")
-                    .arg(f.sha256, f.sha256.left(16));
-        else if (f.sha256 == QLatin1String("n/a"))
-            hashCell = QStringLiteral("n/a");
-        else
-            hashCell = QStringLiteral("\u2014");
+        const QString hashCell = hashCellHtml(f.sha256);
 
         out << "<tr>"
             << "<td style=\"text-align:center\">" << runCell << "</td>"
@@ -478,19 +492,7 @@ QString generateHtmlReport(
             out << "</td>";
 
             // Hash
-            out << "<td>";
-            const bool isRealHash = !s.sha256.isEmpty()
-                && s.sha256 != QLatin1String("n/a")
-                && s.sha256 != QStringLiteral("\u2014");
-            if (isRealHash)
-                out << "<a href=\"https://www.virustotal.com/gui/file/"
-                    << s.sha256 << "\">" << s.sha256.left(16)
-                    << "\u2026</a>";
-            else if (s.sha256 == QLatin1String("n/a"))
-                out << "n/a";
-            else
-                out << "\u2014";
-            out << "</td>";
+            out << "<td>" << hashCellHtml(s.sha256) << "</td>";
 
             out << "</tr>\n";
         }
@@ -594,10 +596,12 @@ QString generateJsonReport(
         return QJsonArray::fromStringList(list);
     };
     // Mirror the HTML's "is this a real hash" test so placeholders ("n/a",
-    // em-dash for not-yet-hashed) are omitted rather than serialised.
+    // em-dash for archive members, the too-large marker, empty for
+    // not-computed) are omitted rather than serialised.
     const auto realHash = [](const QString &h) {
         return !h.isEmpty() && h != QLatin1String("n/a")
-            && h != QStringLiteral("\u2014");
+            && h != QStringLiteral("\u2014")
+            && h != reportHashTooLargeMarker();
     };
 
     QJsonObject root;

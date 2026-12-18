@@ -77,6 +77,8 @@ FuseProxyJob::FuseProxyJob(const QString &sourceTarget, PipelineContext *ctx,
             this, &FuseProxyJob::onProcessFinished);
     connect(&m_process, &QProcess::readyReadStandardError,
             this, &FuseProxyJob::onStderrReadable);
+    connect(&m_process, &QProcess::errorOccurred,
+            this, &FuseProxyJob::onProcessError);
 }
 
 FuseProxyJob::~FuseProxyJob()
@@ -921,6 +923,36 @@ void FuseProxyJob::onProcessFinished(int exitCode, QProcess::ExitStatus exitStat
     m_detail = crashed ? i18n("FUSE proxy crashed")
                        : i18n("FUSE proxy failed (exit %1)", exitCode);
 
+    if (state() == State::Running) {
+        setState(State::Failed);
+        Q_EMIT finished(false);
+    }
+}
+
+void FuseProxyJob::onProcessError(QProcess::ProcessError error)
+{
+    // Clean crashes and post-mount hiccups surface via onProcessFinished; the
+    // one case that produces no finished() at all is a launch/exec failure
+    // (FailedToStart) — that was the silent path: nothing in avrunner.log, the
+    // pipeline stalling, only a brief GUI flash.
+    if (m_mountReady)
+        return;
+
+    qCWarning(lcFuseProxy).noquote()
+        << "FUSE proxy process error:" << m_process.errorString()
+        << "(code" << static_cast<int>(error) << ")";
+
+    if (error != QProcess::FailedToStart)
+        return;   // finished()/onProcessFinished will follow and report there
+
+    // No finished() is coming — drain any stderr, log it, and fail the job so
+    // the pipeline aborts with a real reason instead of hanging.
+    onStderrReadable();
+    const QString err = m_stderrLog.trimmed();
+    if (!err.isEmpty())
+        qCWarning(lcFuseProxy) << "stderr:" << err;
+
+    m_detail = i18n("FUSE proxy could not be started");
     if (state() == State::Running) {
         setState(State::Failed);
         Q_EMIT finished(false);

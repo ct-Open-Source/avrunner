@@ -3,6 +3,7 @@
 
 #include "resultwidget.h"
 #include "pathelidedelegate.h"
+#include "findingcellroles.h"
 #include "findingtableview.h"
 #include "uimetrics.h"
 #include "filemanagerlaunch.h"
@@ -242,7 +243,7 @@ void ResultWidget::setupUi()
             addFileActions(&menu, realPath, this);
         } else if (col == ResultModel::ColHash) {
             const QString hash = f.sha256;
-            if (!hash.isEmpty() && hash != QLatin1String("n/a")) {
+            if (FindingCellRoles::hashIsReal(hash)) {
                 menu.addAction(QIcon::fromTheme(QStringLiteral("internet-services")),
                                i18n("Open on VirusTotal"),
                                this, [hash]() {
@@ -252,6 +253,14 @@ void ResultWidget::setupUi()
                                i18n("Copy hash"),
                                this, [hash]() {
                     QGuiApplication::clipboard()->setText(hash);
+                });
+            } else if (hash.isEmpty() && !hashingDisabled()) {
+                const int srcRow = srcIdx.row();
+                const QString file = f.file;
+                menu.addAction(QIcon::fromTheme(QStringLiteral("text-x-hex")),
+                               i18n("Compute SHA-256"),
+                               this, [this, srcRow, file]() {
+                    scheduleHashJob(srcRow, file);
                 });
             }
         } else if (col == ResultModel::ColSignature) {
@@ -328,6 +337,7 @@ void ResultWidget::onScanBegun(const QString &scannerName,
     m_result.state       = ScanResult::State::Running;
 
     m_model->clear();
+    m_model->setHashingEnabled(!hashingDisabled());
     m_filterEdit->clear();
     updateHeader();
 }
@@ -338,8 +348,20 @@ void ResultWidget::onFindingAdded(const ScanFinding &finding)
     m_result.findings.append(finding);
     m_model->appendFinding(finding);
 
-    if (!finding.file.isEmpty())
-        scheduleHashJob(row, finding.file);
+    // Hash infected findings eagerly (there are few, and the hash feeds the
+    // VirusTotal lookup and the clean dialog).  Not-scanned (skipped) files
+    // are NOT hashed here — on a real volume they number in the thousands and
+    // dominated the post-scan hashing load.  Their SHA-256 is computed on
+    // demand (a click in the Hash column) or in a batch at report-export time.
+    // Either way we still show the Size: it is a cheap stat, and used to arrive
+    // only as a by-product of hashing — so fill it directly for every row that
+    // is not being hashed (skipped files, or anything when hashing is off).
+    if (!finding.file.isEmpty()) {
+        if (finding.type == ScanFinding::Type::Infected && !hashingDisabled())
+            scheduleHashJob(row, finding.file);
+        else
+            scheduleSizeJob(row, finding.file);
+    }
 
     updateFilterButtons();
 }
@@ -372,7 +394,13 @@ void ResultWidget::onTableDoubleClicked(const QModelIndex &proxyIndex)
     const int col = proxyIndex.column();
 
     if (col == ResultModel::ColHash) {
-        FindingTableView::openVirusTotal(f.sha256);
+        if (FindingCellRoles::hashIsReal(f.sha256)) {
+            FindingTableView::openVirusTotal(f.sha256);
+        } else if (f.sha256.isEmpty() && !hashingDisabled()) {
+            // On-demand hash of a not-yet-hashed row (typically a skipped
+            // file).  An explicit click is never size-capped.
+            scheduleHashJob(srcIndex.row(), f.file);
+        }
         return;
     }
 
@@ -481,6 +509,9 @@ void ResultWidget::scheduleHashJob(int row, const QString &filePath)
     if (hashingDisabled())
         return;
 
+    // Show "calculating…" until the background job posts its result back.
+    m_model->setHashPending(row);
+
     // filePath may be a file:// URI (e.g. from ESET lslog output) or a plain
     // filesystem path (e.g. from ClamAV); convert to a local path first.
     const QString localPath = filePath.startsWith(QLatin1String("file://"))
@@ -503,6 +534,21 @@ void ResultWidget::scheduleHashJob(int row, const QString &filePath)
             if (hr.fileSize >= 0)
                 m_result.findings[row].fileSize = hr.fileSize;
         }
+    });
+}
+
+void ResultWidget::scheduleSizeJob(int row, const QString &filePath)
+{
+    const QString localPath = filePath.startsWith(QLatin1String("file://"))
+        ? QUrl(filePath).toLocalFile()
+        : filePath;
+
+    scheduleFileSize(m_hashPool, this, localPath, [this, row](qint64 size) {
+        if (size < 0)
+            return;
+        m_model->updateFileSize(row, size);
+        if (row < m_result.findings.size())
+            m_result.findings[row].fileSize = size;
     });
 }
 

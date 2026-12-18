@@ -49,6 +49,10 @@ public:
     [[nodiscard]] int maxFileSizeMiB() const;
     void setMaxFileSizeMiB(int mib);
 
+    /// Size cap (MiB) for the report export's on-demand hashing of not-scanned
+    /// files ([General] SkippedHashSizeCapMiB, default 256).
+    [[nodiscard]] int skippedHashSizeCapMiB() const;
+
     [[nodiscard]] bool scanArchivesEnabled() const;
     void setScanArchivesEnabled(bool enabled);
 

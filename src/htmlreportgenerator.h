@@ -12,6 +12,17 @@
 
 namespace AVRunner {
 
+/// Sentinel stored in a report row's sha256 to mark a hash that was
+/// deliberately not computed because the file exceeds the export-time size cap
+/// (see ConsolidatedWidget::computeSkippedHashes).  Rendered as
+/// "not computed (too large)" in HTML and omitted from JSON (like every
+/// non-hash marker).  Not a real hash, so FindingCellRoles::hashIsReal() and
+/// the report's realHash() must both treat it as "no hash".
+[[nodiscard]] inline QString reportHashTooLargeMarker()
+{
+    return QStringLiteral("too-large");
+}
+
 /// One row of the findings table for report generation.
 struct ReportFinding {
     QString       filePath;

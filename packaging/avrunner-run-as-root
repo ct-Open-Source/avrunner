@@ -37,8 +37,12 @@ fi
 
 # ── Whitelist ─────────────────────────────────────────────────────────
 # Only these binaries (or binaries under these directories) may be run.
-# The list covers all scanner binaries that avrunner may need to
-# elevate: updaters, licence checks, signature status queries.
+# The list must cover every binary avrunner may run as root: the scan
+# binaries themselves (for an elevated / "scan as root" run), plus the
+# per-scanner updaters, licence checks and signature-status queries.
+# Rule of thumb when adding a scanner: its ScanBinary AND every
+# *RunAs=pkexec binary from its .conf (Update/PreScan/PostScan/
+# HealthCheck/SigDate/SigFingerprint) must appear here.
 #
 # /bin/kill and /usr/bin/pkill are on the list so avrunner can stop
 # scanners running under pkexec/sudo.  An unprivileged avrunner
@@ -70,7 +74,9 @@ ALLOWED="
 /opt/f-secure/atlant/atlant/bin/atlantctl
 /opt/f-secure/atlant/atlant/bin/fsanalyze
 /usr/lib/avrunner/avrunner-fsanalyze-parallel
+/opt/thorlite/thor-lite-linux-64
 /opt/thorlite/thor-lite-util
+/usr/lib/avrunner/avrunner-yara-scan
 /usr/lib/avrunner/avrunner-yara-update
 "
 

@@ -64,6 +64,18 @@ public:
     void addSkipped(const QString &scannerName, const ScanFinding &finding);
     void updateSha256(const QString &filePath, const QString &hex);
     void updateFileSize(const QString &filePath, qint64 bytes);
+
+    /// Mark the row for @p filePath as having a SHA-256 computation in flight,
+    /// so its Hash cell shows "calculating…" instead of the "compute"
+    /// affordance.  Cleared again by updateSha256().  Not-scanned files are
+    /// hashed only on demand (a user click), so this is set at that point.
+    void setHashPending(const QString &filePath);
+
+    /// Whether file hashing is enabled this session (see ResultModel).  When
+    /// off, an un-hashed Hash cell shows a neutral marker rather than an
+    /// actionable "compute" affordance.
+    void setHashingEnabled(bool enabled);
+
     void clear();
 
     [[nodiscard]] int skippedCount() const { return m_rows.size(); }
@@ -83,6 +95,7 @@ private:
         QSet<QString> scanners;
         QString       sha256;
         qint64        fileSize { -1 };
+        bool          hashPending { false }; ///< On-demand hash in flight.
     };
 
     [[nodiscard]] QString normalisePath(const QString &path) const;
@@ -90,6 +103,7 @@ private:
     QList<Row>            m_rows;
     QHash<QString, int>   m_indexByPath;
     QString               m_volumeLabel;
+    bool                  m_hashingEnabled { true };
 };
 
 } // namespace AVRunner

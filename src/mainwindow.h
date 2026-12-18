@@ -91,6 +91,10 @@ private Q_SLOTS:
     /// DESINFECT_D data volume.  Returns true to proceed (no protected
     /// target, or the user confirmed), false to abort the scan.
     [[nodiscard]] bool confirmTargetsNotProtected(const QStringList &targets);
+    /// Reject KIO/network scan targets (scheme:// URLs, kio-fuse/gvfs mount
+    /// paths) at scan start — they cannot be scanned directly.  Shows a
+    /// guidance dialog and returns false if any target is unsupported.
+    [[nodiscard]] bool confirmTargetsScannable(const QStringList &targets);
 
     /// Wire pipeline checklist, progress, and summary signals.
     /// Called by onScanAll() and startScanForTab() after starting the pipeline.

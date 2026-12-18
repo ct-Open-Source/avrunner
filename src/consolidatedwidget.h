@@ -89,13 +89,26 @@ public:
     /// the shutdown path where blocking on a modal dialog would
     /// freeze the application).  Errors are logged via qCWarning
     /// regardless.
+    /// @p hashSkipped — compute SHA-256 for every not-scanned file first
+    /// (uncapped, like headless), used by scan-&-shutdown so the saved report is
+    /// complete.  Shows the same cancellable progress dialog as the interactive
+    /// export.
     bool exportHtmlTo(const QString &path,
                       const QList<ReportSkipped> &skipped,
-                      bool silent = false);
+                      bool silent = false,
+                      bool hashSkipped = false);
     [[nodiscard]] QString volumeLabel() const;
 
     /// Set the volume label for prettifying NTFS paths.
     void setVolumeLabel(const QString &label);
+
+    /// Size cap (MiB) for the on-export hashing of not-scanned files: when the
+    /// "skip large files" option is chosen in the export dialog, skipped files
+    /// larger than this are left un-hashed ("not computed (too large)") instead
+    /// of reading tens of GB (pagefile.sys, *.wim, …) at report time.  Fed from
+    /// [General] SkippedHashSizeCapMiB by MainWindow; default 256 MiB.  Only the
+    /// report batch honours it — an explicit per-row click always hashes.
+    void setSkippedHashCapMiB(int mib) { if (mib > 0) m_skippedHashCapMiB = mib; }
 
     /// Request clearing all findings (same as pressing the Clear button).
     /// Shows a confirmation dialog if there are unexported findings.
@@ -157,6 +170,13 @@ Q_SIGNALS:
     /// Emitted as hash jobs complete.  done==total means all finished.
     void hashProgress(int done, int total);
 
+    /// Emitted after the report export batch has (re)computed SHA-256 hashes for
+    /// not-scanned files, so the live results view can back-fill them.  Carries
+    /// the snapshot with its now-filled hashes/sizes; consumers apply the real
+    /// ones by file path (empty / "too large" entries are left untouched, so
+    /// their on-demand "compute" affordance stays).
+    void skippedHashesUpdated(const QList<ReportSkipped> &skipped);
+
     /// Emitted when the user clicks the primary action button on the
     /// checklist summary (e.g. "Start scanning" or "Show results").
     void checklistActionRequested();
@@ -185,6 +205,23 @@ private:
     /// structs (shared by the HTML and JSON exporters).
     [[nodiscard]] QList<ReportFinding> collectModelFindings() const;
     void scheduleHashJob(int row, const QString &filePath);
+
+    /// User's answer to the "hash not-scanned files for the report?" dialog.
+    enum class SkippedHashChoice { Cancelled, Skip, Capped, All };
+
+    /// Ask whether/how to hash the not-scanned files that still lack a SHA-256
+    /// before writing the report.  Shown only when such rows exist.
+    /// @p missingCount is the number of not-yet-hashed skipped rows,
+    /// @p missingBytes their combined on-disk size (for the "all files" hint).
+    [[nodiscard]] SkippedHashChoice askSkippedHashChoice(int missingCount,
+                                                         qint64 missingBytes);
+
+    /// Hash the not-yet-hashed entries of m_currentSkipped in place, with a
+    /// modal progress dialog the user can cancel.  @p applyCap skips files
+    /// larger than m_skippedHashCapMiB (marked "too large").  Cancelling stops
+    /// early and leaves the remaining entries un-hashed ("not computed"); the
+    /// report is still written with whatever completed.
+    void computeSkippedHashes(bool applyCap);
     void renderChecklist();
 
     /// Drive a small pulsing animation on the active checklist step.
@@ -202,6 +239,7 @@ private:
     std::shared_ptr<std::atomic<bool>> m_cancelHash
         { std::make_shared<std::atomic<bool>>(false) };
     QList<ReportSkipped>    m_currentSkipped;  ///< Snapshot for current export
+    int                     m_skippedHashCapMiB { 256 }; ///< Report batch size cap
     int                     m_hashErrors { 0 };  ///< Files where SHA-256 could not be computed
     int                     m_hashTotal  { 0 };  ///< Total hash jobs scheduled
     int                     m_hashDone   { 0 };  ///< Hash jobs completed

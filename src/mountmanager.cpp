@@ -635,7 +635,13 @@ void MountManager::mountPartition(const WindowsPartition &partition,
             // authoritative source (dislocker-metadata, privileged) whether this
             // is BitLocker, and if so re-route through dislocker instead of
             // reporting a misleading "all mount attempts failed".
-            const BitLockerMeta meta = probeBitLockerMeta(partition);
+            //
+            // Only for the NTFS family: BitLocker is always NTFS-based, so an
+            // exFAT/VFAT mount failure is never BitLocker.  Probing it is not
+            // just pointless — a corrupt/dirty exFAT can make dislocker-metadata
+            // misfire (exit 0/4) and get the stick mislabelled "BitLocker".
+            const BitLockerMeta meta =
+                isNtfs ? probeBitLockerMeta(partition) : BitLockerMeta{};
             if (meta.isBitLocker) {
                 qCWarning(lcMount)
                     << "Plain mount failed but dislocker-metadata confirms"
@@ -856,6 +862,30 @@ bool MountManager::cleanupLeftoverMounts()
 // back to the avrunner-cleanup script which runs as root via pkexec and
 // does rm -rf on all foreign avrunner-* directories.
 
+// True if @p dir itself, or anything under it, is still a mount point.  Guards
+// the recursive directory removal below from ever descending into a
+// still-mounted volume and deleting the user's files (e.g. a leftover exFAT
+// stick) — the same data-loss class as the /boot/efi incident.  The privileged
+// avrunner-cleanup script carries an equivalent guard.
+static bool pathHasMountUnder(const QString &dir)
+{
+    QFile mounts(QStringLiteral("/proc/mounts"));
+    if (!mounts.open(QIODevice::ReadOnly))
+        return false;
+    const QString prefix = dir + QLatin1Char('/');
+    const QList<QByteArray> lines = mounts.readAll().split('\n');
+    for (const QByteArray &line : lines) {
+        const int sp1 = line.indexOf(' ');
+        if (sp1 < 0) continue;
+        const int sp2 = line.indexOf(' ', sp1 + 1);
+        if (sp2 < 0) continue;
+        const QString mp = QString::fromLocal8Bit(line.mid(sp1 + 1, sp2 - sp1 - 1));
+        if (mp == dir || mp.startsWith(prefix))
+            return true;
+    }
+    return false;
+}
+
 void MountManager::cleanupStaleTempDirs()
 {
     const QString ownId = s_instanceId;
@@ -885,6 +915,19 @@ void MountManager::cleanupStaleTempDirs()
                 continue;
 
             const QString fullPath = dir.absoluteFilePath(name);
+
+            // Never recurse-delete a leftover dir that still has a filesystem
+            // mounted under it — removeRecursively() would descend into the
+            // mounted volume and delete the user's files (a leftover exFAT
+            // stick is world-writable, so even this unprivileged path could do
+            // it).  Defer to avrunner-cleanup, which unmounts first.
+            if (pathHasMountUnder(fullPath)) {
+                qCWarning(lcMount) << "cleanupStaleTempDirs:" << fullPath
+                                   << "still has a mount under it — not removing"
+                                      " (deferring to avrunner-cleanup)";
+                needElevation = true;
+                continue;
+            }
 
             // Try unprivileged removal first.
             QDir d(fullPath);

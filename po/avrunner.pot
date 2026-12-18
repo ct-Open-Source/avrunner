@@ -2633,3 +2633,107 @@ msgid ""
 "A scan is currently running. The new scanner configuration has been saved "
 "and will take effect once the scan finishes."
 msgstr ""
+
+#: src/targetlistwidget.cpp:0
+msgid "Scan Target Not Supported"
+msgstr ""
+
+#: src/targetlistwidget.cpp:0
+msgid "FUSE proxy could not be started"
+msgstr ""
+
+#: src/targetlistwidget.cpp:0
+msgid ""
+"The following scan targets are network/KIO locations that cannot be "
+"scanned directly. A URL such as smb:// and a KIO/gvfs mount under "
+"/run/user/… are user-private and lazily populated, so the scan engines "
+"cannot read them.\n"
+"\n"
+"To scan a network share, mount it into the Linux filesystem first (for "
+"example with mount.cifs) and select the mount point as a scan target."
+msgstr ""
+
+#: src/targetlistwidget.cpp:0
+msgid ""
+"AVRunner can mount Windows drives and use local filesystem paths as scan "
+"targets. The address entered is a network/KIO location (for example "
+"smb://, sftp:// or http://, or a KIO/gvfs mount under /run/user/…) and "
+"cannot be used as a scan target.\n"
+"\n"
+"Such locations are user-private and not accessible to the scan engines. To "
+"scan a network share, mount it into "
+msgstr ""
+
+#: src/targetlistwidget.cpp:0
+msgid ""
+"These dropped items are network/KIO locations and were not added — only "
+"local filesystem paths can be scanned. Mount a network share into the "
+"Linux filesystem first, then add the mount point as a scan target."
+msgstr ""
+
+#: src/findingcellroles.h:0
+msgid "compute"
+msgstr ""
+
+#: src/findingcellroles.h:0
+msgid "Double-click to compute the SHA-256 hash of this file."
+msgstr ""
+
+#: src/resultwidget.cpp:0
+msgid "Compute SHA-256"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:0
+msgid "Hash Not-Scanned Files"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:0
+msgid "Compute the SHA-256 hashes now"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:0
+msgid "Skip files larger than %1 MB"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:0
+msgid "Include all files (read ~%1)"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:0
+msgid "Include all files"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:0
+msgid "Computing SHA-256 hashes for not-scanned files…"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:0
+msgid "Hashing %1…"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:0
+msgid "Hashing %1 (%2)…"
+msgstr ""
+
+#: src/mainwindow.cpp:0
+msgid "Drives Stay Mounted"
+msgstr ""
+
+#: src/mainwindow.cpp:0
+msgid "The drives mounted by AVRunner stay accessible after it closes. Do not remove a drive while it is mounted — this can lose data or corrupt the filesystem. When you are finished, simply start AVRunner again; it will then cleanly unmount all drives."
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:0
+msgid "not computed"
+msgstr ""
+
+#: src/htmlreportgenerator.cpp:0
+msgid "not computed (too large)"
+msgstr ""
+
+#: src/consolidatedwidget.cpp:0
+msgid "The hash computation was skipped for %1 file. AVRunner can do it now for the report."
+msgid_plural "The hash computation was skipped for %1 files. AVRunner can do it now for the report."
+msgstr[0] ""
+msgstr[1] ""
+

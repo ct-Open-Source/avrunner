@@ -72,6 +72,9 @@ private:
     void updateFilterButtons();
     void updateMatchCount();
     void scheduleHashJob(int row, const QString &filePath);
+    /// Fill a row's Size column from a cheap stat (no hash) — used for findings
+    /// that are not eagerly hashed, so their size still shows.
+    void scheduleSizeJob(int row, const QString &filePath);
     void stretchFileColumn();
 
 protected:
