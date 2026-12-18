@@ -88,13 +88,17 @@ while read -r device mountpoint fstype rest; do
 done < /proc/mounts
 
 # Step 1: unmount every top-layer avrunner mount, deepest path first (so nested
-# mounts come out cleanly).  A busy mount falls back to a lazy umount, which
-# detaches it from the directory tree at once — so a later rm can no longer see
-# (or descend into) the filesystem even if its final cleanup is deferred.
+# mounts come out cleanly).  A BUSY mount is deliberately left in place — NOT
+# lazy-unmounted: at restart "busy" means the user is actively using the drive,
+# and a lazy umount would detach it from the tree while it is still alive (the
+# device then looks unmounted and could be double-mounted, and a deferred flush
+# can be lost if the drive is pulled).  A left-behind mount is kept safe by the
+# has_mount_under guard in Step 4 (its directory is not removed), and avrunner
+# surfaces it in the GUI as a leftover from a previous session.
 for mp in $(printf '%s\n' $TOP_MOUNTS \
             | awk 'NF { n = gsub(/\//, "/"); print n " " $0 }' \
             | sort -rn | cut -d" " -f2-); do
-    /bin/umount "$mp" 2>/dev/null || /bin/umount -l "$mp" 2>/dev/null || true
+    /bin/umount "$mp" 2>/dev/null || true
 done
 
 # Step 2: detach loop devices
@@ -102,9 +106,9 @@ for dev in $LOOP_DEVS; do
     /sbin/losetup -d "$dev" 2>/dev/null || true
 done
 
-# Step 3: unmount dislocker FUSE layers
+# Step 3: unmount dislocker FUSE layers (busy ones are left in place, as above)
 for mp in $FUSE_MOUNTS; do
-    /bin/umount "$mp" 2>/dev/null || /bin/umount -l "$mp" 2>/dev/null || true
+    /bin/umount "$mp" 2>/dev/null || true
 done
 
 # Step 4: remove leftover avrunner-* directories

@@ -355,8 +355,20 @@ public:
             // Mount status (non-empty mountpoint = mounted).
             const QString mountpoint = dev.value(QLatin1String("mountpoint")).toString();
             if (!mountpoint.isEmpty()) {
-                if (mountpoint.startsWith(MountManager::runtimePrefix())) {
-                    p.isMounted  = false;
+                const QString ownPrefix =
+                    MountManager::instanceTempDir() + QLatin1Char('/');
+                if (mountpoint.startsWith(ownPrefix)) {
+                    // Mounted by THIS instance — represented via our own mount
+                    // state (restored by the known-merge after the scan), so
+                    // not treated as an external mount here.
+                    p.isMounted = false;
+                } else if (mountpoint.startsWith(MountManager::runtimePrefix())) {
+                    // Mounted under an avrunner path but NOT by this instance:
+                    // a leftover from a previous session that startup cleanup
+                    // could not release (busy).  Flag it so the GUI warns and
+                    // does not offer it for mounting; keep isMounted false so no
+                    // other mount-state logic changes.
+                    p.staleLeftover = true;
                 } else {
                     p.isMounted  = true;
                     p.mountPoint = mountpoint;
@@ -498,12 +510,60 @@ void MountManager::scanPartitions()
     thread->start();
 }
 
+// Return the first current mountpoint of a block device per /proc/mounts, or
+// empty if it is not mounted anywhere.  Used to refuse a second mount of a
+// device (see mountPartition) — a non-journaling fs (exFAT/VFAT) mounted twice
+// can be corrupted.
+static QString deviceMountPoint(const QString &devicePath)
+{
+    QFile mounts(QStringLiteral("/proc/mounts"));
+    if (!mounts.open(QIODevice::ReadOnly))
+        return {};
+    const QList<QByteArray> lines = mounts.readAll().split('\n');
+    for (const QByteArray &line : lines) {
+        const int sp1 = line.indexOf(' ');
+        if (sp1 < 0)
+            continue;
+        if (QString::fromLocal8Bit(line.left(sp1)) != devicePath)
+            continue;
+        const int sp2 = line.indexOf(' ', sp1 + 1);
+        if (sp2 < 0)
+            continue;
+        return QString::fromLocal8Bit(line.mid(sp1 + 1, sp2 - sp1 - 1));
+    }
+    return {};
+}
+
 void MountManager::mountPartition(const WindowsPartition &partition,
                                   const QString &recoveryKey)
 {
     if (partition.isMounted) {
         Q_EMIT mountFinished(partition, true,
             i18n("%1 is already mounted at %2.", partition.devicePath, partition.mountPoint));
+        return;
+    }
+
+    // Guard against a double mount: if the block device is already mounted
+    // somewhere this instance does not track — typically a leftover from a
+    // previous session that could not be released — do NOT mount it again.  A
+    // second mount of a non-journaling filesystem (exFAT/VFAT) can corrupt it.
+    // Devices avrunner itself mounted, or mounted externally, are already caught
+    // by the isMounted check above; BitLocker exposes the raw device (not a
+    // mount) and is unaffected.
+    const QString existingMp = deviceMountPoint(partition.devicePath);
+    if (!existingMp.isEmpty()) {
+        if (existingMp.startsWith(instanceTempDir() + QLatin1Char('/'))) {
+            // Already mounted by this instance (the passed state was just out of
+            // sync) — report success rather than a spurious leftover error.
+            Q_EMIT mountFinished(partition, true,
+                i18n("%1 is already mounted at %2.",
+                     partition.devicePath, existingMp));
+        } else {
+            Q_EMIT mountFinished(partition, false,
+                i18n("%1 is still mounted (at %2), left over from a previous "
+                     "session. Close any programs using it, then restart "
+                     "AVRunner to release it.", partition.devicePath, existingMp));
+        }
         return;
     }
 

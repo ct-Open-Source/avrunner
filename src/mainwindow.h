@@ -180,6 +180,7 @@ protected:
     /// updateGlobalActionState() for the duration.
     bool m_mountFlowBusy   { false };
     int  m_unmountsPending { 0 };
+    bool m_staleLeftoverWarned { false };  ///< show the leftover-mount hint once per session
 
     /// Priority levels for global status bar messages.
     /// Higher priority messages are not overwritten by lower ones.

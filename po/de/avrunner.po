@@ -3286,6 +3286,18 @@ msgstr "Hashe %1 (%2)…"
 msgid "Drives Stay Mounted"
 msgstr "Laufwerke bleiben eingebunden"
 
+#: src/mountmanager.cpp:0
+msgid "%1 is still mounted (at %2), left over from a previous session. Close any programs using it, then restart AVRunner to release it."
+msgstr "%1 ist noch eingebunden (unter %2), ein Überbleibsel aus einer früheren Sitzung. Schließen Sie Programme, die darauf zugreifen, und starten Sie AVRunner dann neu, um es freizugeben."
+
+#: src/mainwindow.cpp:0
+msgid "Drives From a Previous Session"
+msgstr "Laufwerke aus einer früheren Sitzung"
+
+#: src/mainwindow.cpp:0
+msgid "These drives are still mounted from a previous AVRunner session:\n\n%1\n\nAVRunner cannot mount them again. Close any programs using them (for example an open file-manager window), then restart AVRunner to release them."
+msgstr "Diese Laufwerke sind noch aus einer früheren AVRunner-Sitzung eingebunden:\n\n%1\n\nAVRunner kann sie nicht erneut einbinden. Schließen Sie Programme, die darauf zugreifen (zum Beispiel ein geöffnetes Dateifenster), und starten Sie AVRunner dann neu, um sie freizugeben."
+
 #: src/mainwindow.cpp:0
 msgid "The drives mounted by AVRunner stay accessible after it closes. Do not remove a drive while it is mounted — this can lose data or corrupt the filesystem. When you are finished, simply start AVRunner again; it will then cleanly unmount all drives."
 msgstr "Die von AVRunner eingebundenen Laufwerke bleiben nach dem Beenden zugänglich. Entfernen Sie ein Laufwerk nicht, solange es eingebunden ist — das kann zu Datenverlust oder einem beschädigten Dateisystem führen. Wenn Sie fertig sind, starten Sie AVRunner einfach erneut; das Programm hängt dann alle Laufwerke sauber aus."

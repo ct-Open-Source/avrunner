@@ -27,12 +27,17 @@ export LC_ALL=C
 #
 # Strategy:
 #   1. Try mount -o remount (fast path).  Filesystem-agnostic — the
-#      kernel handles the actual switch.  Used for ro switches and for
-#      rw switches of non-NTFS filesystems (exFAT/VFAT), where it is
-#      reliable.
+#      kernel handles the actual switch.  Used for every ro switch, and
+#      for rw switches of filesystems that have no special handling.  An
+#      rw switch of NTFS- or FAT-family filesystems does NOT use it (see 3).
 #   2. Verify via findmnt that the switch actually took effect.
-#   3. For an rw switch of any NTFS-family filesystem the fast remount is
-#      NOT trusted, even when findmnt reports "rw":
+#   3. For an rw switch of any NTFS- or FAT-family filesystem the fast
+#      remount is NOT trusted and we go straight to umount + fresh mount:
+#      * FAT family (exFAT/VFAT) has no on-disk ownership — remount cannot
+#        set uid=, so a fast-remounted volume is rw but owned by root and
+#        the invoking user still cannot write.  The fresh mount adds
+#        uid=/gid= of the calling user (PKEXEC_UID).
+#      For NTFS, even when findmnt reports "rw":
 #        * kernel ntfs3 flips the generic VFS rw flag on remount without
 #          re-evaluating the volume, so it shows "rw" while the driver stays
 #          read-only and writes fail with EROFS;
@@ -147,6 +152,19 @@ is_ntfs_family() {
     esac
 }
 
+# FAT family — exFAT and VFAT/FAT32.  These have no on-disk ownership: the
+# owner is fixed at mount time from uid=/gid=, defaulting to root when unset.
+# A remount cannot introduce uid=, so an rw switch that must be writable by the
+# invoking (unprivileged) user needs a fresh mount with uid=, exactly like the
+# kernel-ntfs3 case below — otherwise the volume is rw but root-owned and the
+# user still cannot write ("keep writable"/clean-rename silently fail).
+is_fat_family() {
+    case "$ORIG_FSTYPE" in
+        exfat|vfat|fat|msdos) return 0 ;;
+        *)                    return 1 ;;
+    esac
+}
+
 # Kernel NTFS (ntfs3/ntfs) is additionally the one with dirty-bit/force
 # semantics: an rw mount of a dirty volume is refused unless `force` is
 # given.  ntfs-3g uses a different mechanism (remove_hiberfile) and is not
@@ -189,9 +207,14 @@ ERRTMP="/tmp/avrunner-remount-err.$$"
 # because remount does not reliably enable writing there (see is_ntfs_family).
 # Those go straight to umount + fresh mount, the only reliable rw switch.
 
-if [ "$MODE" = "rw" ] && is_ntfs_family; then
-    echo "avrunner-ntfs-remount: NTFS-family rw ($ORIG_FSTYPE) — skipping" \
-         "fast remount (unreliable), using umount + fresh mount" >&2
+if [ "$MODE" = "rw" ] && { is_ntfs_family || is_fat_family; }; then
+    # NTFS family: remount does not reliably enable writing.
+    # FAT family: remount cannot set uid=, so it would stay root-owned and the
+    #             user could not write.
+    # Either way the only reliable user-writable rw switch is umount + a fresh
+    # mount with the right driver/options.
+    echo "avrunner-ntfs-remount: rw switch of $ORIG_FSTYPE — skipping fast" \
+         "remount (cannot make it user-writable), using umount + fresh mount" >&2
 else
     if [ "$MODE" = "rw" ]; then
         REMOUNT_OPTS="remount,rw"
@@ -275,7 +298,20 @@ if [ "$MODE" = "rw" ]; then
                 MOUNT_MODE_OPTS="rw,noatime"
             fi
             ;;
-        *)  MOUNT_MODE_OPTS="rw,noatime" ;;
+        *)
+            # exFAT/VFAT/FAT have no on-disk ownership: without uid=/gid= the
+            # kernel owns the mount as root, so the invoking (unprivileged) user
+            # cannot write and "keep writable"/clean-rename silently fail.  Map
+            # it to the calling user — pkexec exports PKEXEC_UID — mirroring the
+            # kernel-ntfs3 force path above.  Fall back to a root-owned mount
+            # when PKEXEC_UID is unset (helper run directly as root).
+            MOUNT_MODE_OPTS="rw,noatime"
+            if [ -n "$PKEXEC_UID" ] && [ "$PKEXEC_UID" != "0" ]; then
+                FAT_GID=$(getent passwd "$PKEXEC_UID" 2>/dev/null | cut -d: -f4)
+                MOUNT_MODE_OPTS="$MOUNT_MODE_OPTS,uid=$PKEXEC_UID"
+                [ -n "$FAT_GID" ] && MOUNT_MODE_OPTS="$MOUNT_MODE_OPTS,gid=$FAT_GID"
+            fi
+            ;;
     esac
 else
     MOUNT_MODE_OPTS="ro,noatime"

@@ -24,6 +24,14 @@ struct WindowsPartition {
     bool    isBitLocker { false };
     bool    isMounted   { false };
 
+    /// True when the device is mounted under an avrunner path that does NOT
+    /// belong to this running instance — a leftover from a previous session
+    /// that startup cleanup could not release (it was busy).  isMounted stays
+    /// false (so no other mount-state logic is affected); the GUI uses this
+    /// only to warn about it and to not offer it for mounting (a second mount
+    /// of a non-journaling filesystem can corrupt it).
+    bool    staleLeftover { false };
+
     /// True if the BitLocker volume carries a plaintext VMK ("clear key" —
     /// typical of Windows device encryption that has not yet escrowed a
     /// recovery key).  Such volumes mount with dislocker's clear-key method,

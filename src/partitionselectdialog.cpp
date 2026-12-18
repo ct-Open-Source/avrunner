@@ -217,7 +217,10 @@ void PartitionSelectDialog::setupUi(const QList<WindowsPartition> &partitions)
             // never system mounts like /boot/efi or /run/media/...
             if (p.mountPoint.startsWith(MountManager::runtimePrefix()))
                 toUnmount.append(p);
-        } else if (!hidden) {
+        } else if (!hidden && !p.staleLeftover) {
+            // Not offered for mounting if it is a leftover from a previous
+            // session still mounted elsewhere — mounting it again would
+            // double-mount the device (see MountManager::mountPartition).
             toMount.append(p);
         }
     }

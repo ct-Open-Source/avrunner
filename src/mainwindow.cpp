@@ -914,6 +914,28 @@ void MainWindow::onScanPartitionsFinished(const QList<WindowsPartition> &partiti
         return;
     }
 
+    // Warn once per session about drives still mounted from a previous session
+    // that startup cleanup could not release (they are in use).  They are not
+    // offered for mounting (re-mounting would double-mount the device); the user
+    // must close whatever is using them and restart avrunner to release them.
+    if (!m_staleLeftoverWarned) {
+        QStringList stale;
+        for (const WindowsPartition &p : partitions)
+            if (p.staleLeftover)
+                stale << p.displayName();
+        if (!stale.isEmpty()) {
+            m_staleLeftoverWarned = true;
+            KMessageBox::information(this,
+                i18n("These drives are still mounted from a previous AVRunner "
+                     "session:\n\n%1\n\n"
+                     "AVRunner cannot mount them again. Close any programs using "
+                     "them (for example an open file-manager window), then "
+                     "restart AVRunner to release them.",
+                     stale.join(QLatin1Char('\n'))),
+                i18n("Drives From a Previous Session"));
+        }
+    }
+
     // When the scan was triggered by Unmount action and there is nothing to
     // mount (all partitions already mounted), open on the Unmount tab directly.
     // PartitionSelectDialog handles this automatically when toMount is empty.
